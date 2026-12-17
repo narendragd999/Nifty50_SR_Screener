@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Near Support &amp; Resistance (Raw) · Nifty 50</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <div class="brand">
+      <div class="brand-icon">N50</div>
+      <div>
+        <div>Nifty 50 S/R Screener</div>
+      </div>
+    </div>
+    <div class="nav-links">
+      <a href="/" class="nav-link">Intraday Screener &amp; Trades</a>
+      <a href="/near-sr" class="nav-link active">Near S/R (Raw)</a>
+      <a href="/backtest" class="nav-link">Historical Backtest</a>
+      <a href="/tradelog" class="nav-link">Trade Log</a>
+      <a href="/movers" class="nav-link">Gainers &amp; Losers (5m)</a>
+    </div>
+    <div class="nav-meta">
+      <span class="pill">Universe: <strong id="universeCount">50</strong></span>
+      <span class="pill">Session Date: <strong id="asOfDate">—</strong></span>
+    </div>
+  </nav>
+
+  <main class="container">
+    <div class="page-header">
+      <div class="page-title">
+        <h1>Stocks Trading Near Support &amp; Resistance (No Filters)</h1>
+        <p>Pure live list of Nifty 50 stocks currently trading near <strong>Previous Day High</strong>, <strong>Previous Day Low</strong>, or <strong>Previous Day Close</strong> — zero Trend, Momentum, Sector, or Price-Action filters applied so you can trade manually.</p>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <button class="btn btn-primary" id="refreshBtn">↻ Refresh Live LTP</button>
+        <button class="btn btn-secondary" id="exportCsvBtn">↓ Export CSV</button>
+      </div>
+    </div>
+
+    <section class="controls-card">
+      <div class="controls-grid">
+        <div class="field">
+          <label for="levelFilter">S/R Reference Level</label>
+          <select id="levelFilter">
+            <option value="HL_ONLY" selected>Prev High &amp; Prev Low (Yesterday S/R)</option>
+            <option value="LOW_ONLY">Prev Low Only (Support — Yesterday)</option>
+            <option value="HIGH_ONLY">Prev High Only (Resistance — Yesterday)</option>
+            <option value="CLOSE_ONLY">Prev Close Only (Pivot — Yesterday)</option>
+            <option value="ALL">All (Prev High, Low &amp; Close)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="maxDistPct">Max Distance From Level (±%)</label>
+          <select id="maxDistPct">
+            <option value="0.25">±0.25% (Very Tight)</option>
+            <option value="0.50">±0.50% (Near Level)</option>
+            <option value="0.75" selected>±0.75% (Standard)</option>
+            <option value="1.00">±1.00% (Wide)</option>
+            <option value="1.50">±1.50% (Broad)</option>
+            <option value="0">All 50 Stocks (No Distance Limit)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="zoneFilter">Zone Filter</label>
+          <select id="zoneFilter">
+            <option value="ALL" selected>All (Support &amp; Resistance)</option>
+            <option value="BUY">Support Only (Top → Bottom)</option>
+            <option value="SELL">Resistance Only (Bottom → Up)</option>
+          </select>
+        </div>
+        <div class="field grow">
+          <label for="searchInput">Filter Symbol / Company / Sector</label>
+          <input type="text" id="searchInput" placeholder="e.g. JIOFIN, ITC, BANK..." />
+        </div>
+      </div>
+    </section>
+
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Stocks Near S/R</div>
+        <div class="kpi-value" id="kpiTotal">—</div>
+      </div>
+      <div class="kpi-card positive">
+        <div class="kpi-label">Near Support (Prev Low)</div>
+        <div class="kpi-value" id="kpiSupport">—</div>
+      </div>
+      <div class="kpi-card negative">
+        <div class="kpi-label">Near Resistance (Prev High)</div>
+        <div class="kpi-value" id="kpiResistance">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Near Prev Close</div>
+        <div class="kpi-value" id="kpiClose">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Closest Stock</div>
+        <div class="kpi-value" id="kpiClosest">—</div>
+      </div>
+    </section>
+
+    <section class="table-card" id="tableCard">
+      <div class="table-header">
+        <div>
+          <h2>Raw Near Support &amp; Resistance List</h2>
+          <div class="table-sub" id="tableSub">Sorted by closest distance to Previous Day High / Low / Close · Click any row to open 5m/15m/1D/1Mo chart</div>
+        </div>
+        <div style="display:flex; gap:10px; align-items:center;">
+          <span class="table-sub">💡 Click any stock row for interactive chart</span>
+          <button class="btn btn-secondary btn-sm" id="fullScreenBtn">⛶ Full Screen Table</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="sortable" data-sort="symbol">Stock</th>
+              <th class="sortable" data-sort="sr_zone">Nearest S/R Zone</th>
+              <th class="sortable" data-sort="prev_high">Prev High / Low / Close</th>
+              <th class="sortable" data-sort="prev_range_pct">Prev Range</th>
+              <th class="sortable" data-sort="ltp">Today O / H / L &amp; LTP</th>
+              <th class="sortable" data-sort="ref_level">Nearest Level (₹)</th>
+              <th class="sortable sort-asc" data-sort="nearest_dist_pct">Dist %</th>
+              <th class="sortable" data-sort="dist_high_pct">vs Prev High</th>
+              <th class="sortable" data-sort="dist_low_pct">vs Prev Low</th>
+              <th class="sortable" data-sort="dist_close_pct">vs Prev Close</th>
+            </tr>
+          </thead>
+          <tbody id="nearSrBody">
+            <tr><td colspan="10" class="empty-cell">Loading Nifty 50 stocks near Support &amp; Resistance...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js?v=3"></script>
+  <script src="/static/chart.js?v=13"></script>
+  <script>
+    let allStocks = [];
+    let currentSort = { key: "nearest_dist_pct", dir: "asc" };
+
+    function fmtINR(n) {
+      if (n === null || n === undefined || Number.isNaN(Number(n))) return "—";
+      return "₹" + Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function downloadCSV(filename, headers, rows) {
+      const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const csv = [headers.map(esc).join(","), ...rows.map(r => r.map(esc).join(","))].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function fmtSignedPct(v) {
+      if (v === null || v === undefined || Number.isNaN(v)) return "—";
+      const n = Number(v);
+      const sign = n > 0 ? "+" : "";
+      return `${sign}${n.toFixed(2)}%`;
+    }
+
+    function renderStocks(rows) {
+      const tbody = document.getElementById("nearSrBody");
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const zoneF = document.getElementById("zoneFilter").value;
+
+      let filtered = rows.filter(r => {
+        if (zoneF !== "ALL" && r.signal !== zoneF) return false;
+        if (q) {
+          const hay = `${r.symbol} ${r.security} ${r.sector || ""} ${r.sr_zone}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        const av = a[currentSort.key];
+        const bv = b[currentSort.key];
+        let cmp = 0;
+        if (typeof av === "number" && typeof bv === "number") cmp = av - bv;
+        else cmp = String(av ?? "").localeCompare(String(bv ?? ""));
+        return currentSort.dir === "asc" ? cmp : -cmp;
+      });
+
+      document.getElementById("tableSub").textContent =
+        `Showing ${filtered.length} of ${rows.length} near-S/R stocks (no strategy filters) · Click any row to open 5m/15m/1D/1Mo chart`;
+
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="10" class="empty-cell">No Nifty 50 stocks within the selected distance threshold. Try increasing Max Distance From Level.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(r => {
+        const zoneBadge = r.signal === "BUY"
+          ? `<span class="badge buy">▲ ${r.sr_zone}</span>`
+          : `<span class="badge sell">▼ ${r.sr_zone}</span>`;
+        const chgCls = r.day_chg_pct >= 0 ? "pos" : "neg";
+        const distCls = r.nearest_dist_pct <= 0.25 ? "pos" : (r.nearest_dist_pct <= 0.50 ? "" : "muted");
+
+        return `
+          <tr class="clickable-row" onclick='openNearSrChart(${JSON.stringify(r).replace(/'/g, "&#39;")})'>
+            <td>
+              <div class="sym">${r.symbol}</div>
+              <div class="company">${r.security}</div>
+              <div class="muted" style="font-size:0.7rem;">${r.sector || "Nifty 50"}</div>
+            </td>
+            <td>${zoneBadge}</td>
+            <td class="mono">
+              <div>H: ${fmtINR(r.prev_high)} · L: ${fmtINR(r.prev_low)}</div>
+              <div class="muted">C: ${fmtINR(r.prev_close)}</div>
+            </td>
+            <td class="mono">
+              <div>${fmtINR(r.prev_range)}</div>
+              <div class="muted">${r.prev_range_pct.toFixed(2)}%</div>
+            </td>
+            <td class="mono">
+              <div class="muted">O:${fmtINR(r.today_open)} H:${fmtINR(r.today_high)} L:${fmtINR(r.today_low)}</div>
+              <div><strong>${fmtINR(r.ltp)}</strong> <span class="${chgCls}">(${fmtSignedPct(r.day_chg_pct)})</span> <span class="muted">@ ${r.last_bar_time}</span></div>
+            </td>
+            <td class="mono">
+              <strong>${fmtINR(r.ref_level)}</strong>
+              <div class="muted">${r.nearest_name}</div>
+            </td>
+            <td class="mono"><strong class="${distCls}">${r.nearest_dist_pct.toFixed(2)}%</strong></td>
+            <td class="mono ${Math.abs(r.dist_high_pct) <= 0.5 ? 'neg' : 'muted'}">${fmtSignedPct(r.dist_high_pct)}</td>
+            <td class="mono ${Math.abs(r.dist_low_pct) <= 0.5 ? 'pos' : 'muted'}">${fmtSignedPct(r.dist_low_pct)}</td>
+            <td class="mono ${Math.abs(r.dist_close_pct) <= 0.5 ? '' : 'muted'}">${fmtSignedPct(r.dist_close_pct)}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function openNearSrChart(r) {
+      if (!window.openStockChart) return;
+      window.openStockChart({
+        symbol: r.symbol,
+        security: r.security,
+        signal: r.signal,
+        setup_type: r.sr_zone,
+        ref_level: r.ref_level,
+        prev_high: r.prev_high,
+        prev_low: r.prev_low,
+        prev_close: r.prev_close,
+        ltp: r.ltp,
+        entry_price: r.ltp,
+        target_price: r.signal === "BUY" ? +(r.ltp * 1.005).toFixed(2) : +(r.ltp * 0.995).toFixed(2),
+        stop_loss: r.signal === "BUY" ? +(r.ltp * 0.995).toFixed(2) : +(r.ltp * 1.005).toFixed(2),
+        risk_reward: 1.0,
+      });
+    }
+
+    async function loadNearSr(forceRefresh = false) {
+      const params = new URLSearchParams({
+        max_dist_pct: document.getElementById("maxDistPct").value,
+        level_filter: document.getElementById("levelFilter").value,
+        force_refresh: forceRefresh ? "true" : "false",
+      });
+      try {
+        const res = await fetch(`/api/nifty50/near-sr?${params.toString()}`);
+        const data = await res.json();
+        allStocks = data.stocks || [];
+
+        document.getElementById("universeCount").textContent = data.universe_count || 50;
+        document.getElementById("asOfDate").textContent = data.as_of_date || "—";
+        document.getElementById("kpiTotal").textContent = allStocks.length;
+        document.getElementById("kpiSupport").textContent = allStocks.filter(s => s.signal === "BUY").length;
+        document.getElementById("kpiResistance").textContent = allStocks.filter(s => s.signal === "SELL").length;
+        document.getElementById("kpiClose").textContent = allStocks.filter(s => s.nearest_name === "Prev Close").length;
+        document.getElementById("kpiClosest").textContent = allStocks.length
+          ? `${allStocks[0].symbol} (${allStocks[0].nearest_dist_pct.toFixed(2)}%)`
+          : "—";
+
+        renderStocks(allStocks);
+      } catch (err) {
+        document.getElementById("nearSrBody").innerHTML =
+          `<tr><td colspan="10" class="empty-cell">Error loading data: ${err.message}</td></tr>`;
+      }
+    }
+
+    document.querySelectorAll("th.sortable").forEach(th => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.sort;
+        if (currentSort.key === key) {
+          currentSort.dir = currentSort.dir === "asc" ? "desc" : "asc";
+        } else {
+          currentSort = { key, dir: key === "nearest_dist_pct" ? "asc" : "desc" };
+        }
+        document.querySelectorAll("th.sortable").forEach(h => h.classList.remove("sort-asc", "sort-desc"));
+        th.classList.add(currentSort.dir === "asc" ? "sort-asc" : "sort-desc");
+        renderStocks(allStocks);
+      });
+    });
+
+    document.getElementById("fullScreenBtn").addEventListener("click", () => {
+      const card = document.getElementById("tableCard");
+      const isFs = card.classList.toggle("fullscreen-table");
+      document.getElementById("fullScreenBtn").textContent = isFs ? "✕ Exit Full Screen" : "⛶ Full Screen Table";
+    });
+
+    document.getElementById("refreshBtn").addEventListener("click", () => loadNearSr(true));
+    document.getElementById("searchInput").addEventListener("input", () => renderStocks(allStocks));
+    document.getElementById("zoneFilter").addEventListener("change", () => renderStocks(allStocks));
+    ["levelFilter", "maxDistPct"].forEach(id => {
+      document.getElementById(id).addEventListener("change", () => loadNearSr(false));
+    });
+
+    document.getElementById("exportCsvBtn").addEventListener("click", () => {
+      if (!allStocks.length) return;
+      const headers = ["Symbol", "Company", "Sector", "Nearest Zone", "Nearest Level", "Dist %", "LTP", "Day Chg %", "Prev High", "Prev Low", "Prev Close", "Prev Range %", "vs Prev High %", "vs Prev Low %", "vs Prev Close %"];
+      const rows = allStocks.map(r => [r.symbol, r.security, r.sector, r.sr_zone, r.ref_level, r.nearest_dist_pct, r.ltp, r.day_chg_pct, r.prev_high, r.prev_low, r.prev_close, r.prev_range_pct, r.dist_high_pct, r.dist_low_pct, r.dist_close_pct]);
+      downloadCSV("nifty50_near_sr_raw.csv", headers, rows);
+    });
+
+    loadNearSr(false);
+  </script>
+</body>
+</html>

@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nifty 50 Historical Date Backtest — Prev-Day S/R</title>
+  <link rel="stylesheet" href="/static/styles.css?v=4" />
+  <style>
+    .container { max-width: 100% !important; padding: 8px 14px !important; }
+    .page-header { margin-bottom: 6px !important; align-items: center !important; }
+    .page-title h1 { font-size: 1.08rem !important; }
+    .page-title p { display: none !important; }
+    .controls-card { padding: 8px 12px !important; margin-bottom: 8px !important; }
+    .controls-grid { gap: 6px 8px !important; }
+    .field { min-width: 96px !important; gap: 2px !important; }
+    .field label { font-size: 0.65rem !important; }
+    .field input, .field select { padding: 4px 7px !important; font-size: 0.76rem !important; }
+    .kpi-grid { gap: 8px !important; margin-bottom: 8px !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
+    .kpi-card { padding: 6px 10px !important; display: flex; justify-content: space-between; align-items: center; }
+    .kpi-label { font-size: 0.68rem !important; }
+    .kpi-value { font-size: 1.05rem !important; margin-top: 0 !important; }
+    .table-header { padding: 7px 12px !important; }
+    .table-header h2 { font-size: 0.92rem !important; }
+    .table-wrap { overflow: visible !important; }
+    table { width: 100%; }
+    th, td { padding: 3px 6px !important; font-size: 0.74rem !important; line-height: 1.2 !important; }
+    thead th { position: sticky; top: 64px; z-index: 5; background: var(--bg-elevated, #111827); }
+    body.table-fullscreen .page-header,
+    body.table-fullscreen .controls-card,
+    body.table-fullscreen .kpi-grid { display: none !important; }
+  </style>
+</head>
+<body>
+  <nav class="navbar">
+    <div class="brand">
+      <div class="brand-icon">N50</div>
+      <div>
+        <div>Nifty 50 S/R Screener</div>
+      </div>
+    </div>
+    <div class="nav-links">
+      <a href="/" class="nav-link">Intraday Screener &amp; Trades</a>
+      <a href="/near-sr" class="nav-link">Near S/R (Raw)</a>
+      <a href="/backtest" class="nav-link active">Historical Backtest</a>
+      <a href="/tradelog" class="nav-link">Trade Log</a>
+      <a href="/movers" class="nav-link">Gainers &amp; Losers (5m)</a>
+    </div>
+    <div class="nav-meta">
+      <span class="pill">History Range: <strong id="dateRangePill">—</strong></span>
+    </div>
+  </nav>
+
+  <main class="container">
+    <div class="page-header">
+      <div class="page-title">
+        <h1>Historical Date Intraday Backtest (Nifty 50 Prev-Day S/R)</h1>
+        <p>Select any past NSE trading date to simulate zero-lookahead intraday entries on Previous Day Low/Close Support &amp; Previous Day High/Close Resistance, with exact 5-minute entry/exit times (last 55 days) or Daily OHLC fallback.</p>
+      </div>
+      <div style="display:flex; gap:10px;">
+        <button class="btn btn-secondary" id="saveLogBtn">＋ Save to Trade Log</button>
+        <button class="btn btn-secondary" id="exportReportBtn">↓ Export Report CSV</button>
+      </div>
+    </div>
+
+    <section class="controls-card">
+      <div class="controls-grid">
+        <div class="field">
+          <label for="dateModeSelect">Backtest Mode</label>
+          <select id="dateModeSelect">
+            <option value="single" selected>Single Date</option>
+            <option value="range">Date Duration (From → To)</option>
+          </select>
+        </div>
+        <div class="field" id="singleDateField">
+          <label for="backtestDate">Select Historical Date</label>
+          <input type="date" id="backtestDate" />
+        </div>
+        <div class="field" id="startDateField" style="display:none;">
+          <label for="backtestStartDate">From Date</label>
+          <input type="date" id="backtestStartDate" />
+        </div>
+        <div class="field" id="endDateField" style="display:none;">
+          <label for="backtestEndDate">To Date</label>
+          <input type="date" id="backtestEndDate" />
+        </div>
+        <div class="field">
+          <label for="setupMode">Setup Type</label>
+          <select id="setupMode">
+            <option value="SR_ONLY" selected>S/R Support &amp; Resistance Only</option>
+            <option value="ALL">All (S/R + Above PDH / Below PDL)</option>
+            <option value="BREAKOUT_ONLY">Above Prev High / Below Prev Low Only</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="directionFilter">Trade Direction</label>
+          <select id="directionFilter">
+            <option value="ALL" selected>All (Support BUY &amp; Resistance SELL)</option>
+            <option value="BUY">BUY Only (Prev Low / Close Support)</option>
+            <option value="SELL">SELL Only (Prev High / Close Resistance)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="levelFilter">S/R Reference Level</label>
+          <select id="levelFilter">
+            <option value="HL_ONLY" selected>Prev High &amp; Prev Low Only</option>
+            <option value="ALL">All (Prev High, Low &amp; Close)</option>
+            <option value="CLOSE_ONLY">Prev Close Only</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="zoneTol">Zone Range (±%)</label>
+          <select id="zoneTol">
+            <option value="0.20" selected>±0.20% (Tight · 68.9% Win)</option>
+            <option value="0.35">±0.35% (Balanced)</option>
+            <option value="0.50">±0.50% (Standard)</option>
+            <option value="0.75">±0.75% (Wide)</option>
+            <option value="1.00">±1.00% (Loose)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="minRangePct">Min Prev Range %</label>
+          <select id="minRangePct">
+            <option value="0.0">0.0% (Any)</option>
+            <option value="0.5">0.50%</option>
+            <option value="0.75" selected>0.75%</option>
+            <option value="1.0">1.00%</option>
+            <option value="1.5">1.50%</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="maxRangePct">Max Prev Range %</label>
+          <select id="maxRangePct">
+            <option value="3.5">3.5%</option>
+            <option value="5.0">5.0%</option>
+            <option value="6.0" selected>6.0%</option>
+            <option value="10.0">10.0%</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="slBuffer">SL Buffer (%)</label>
+          <select id="slBuffer">
+            <option value="0.25">0.25%</option>
+            <option value="0.40" selected>0.40%</option>
+            <option value="0.50">0.50%</option>
+            <option value="0.75">0.75%</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="targetMode">Exit Target Mode</label>
+          <select id="targetMode">
+            <option value="fixed_05" selected>Fixed 0.50% (1:1 Target/SL)</option>
+            <option value="prev_hl">Prev High/Low (Smart R:R)</option>
+            <option value="rr">Fixed Risk:Reward</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="rrMult">Fallback / Fixed R:R</label>
+          <select id="rrMult">
+            <option value="1.25">1 : 1.25</option>
+            <option value="1.5" selected>1 : 1.50</option>
+            <option value="2.0">1 : 2.00</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="entryWindow">Entry Window</label>
+          <select id="entryWindow">
+            <option value="AFTER_10_1300" selected>10:00 AM – 1:00 PM (Low SL)</option>
+            <option value="MORNING_1300">09:45 AM – 1:00 PM</option>
+            <option value="BEFORE_12">Before 12 PM (09:45–12:00)</option>
+            <option value="ALL">Full Session (09:45–14:30)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="vwapEmaFilter">EMA 9 + VWAP</label>
+          <select id="vwapEmaFilter">
+            <option value="false" selected>OFF (All S/R)</option>
+            <option value="true">ON (Momentum + Clear)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="dailyTrendFilter">Daily Trend</label>
+          <select id="dailyTrendFilter">
+            <option value="true" selected>ON (EMA20 + RSI 35–65)</option>
+            <option value="false">OFF (All Trends)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="priceActionFilter">Price Action</label>
+          <select id="priceActionFilter">
+            <option value="true" selected>ON (Strict Bar)</option>
+            <option value="false">OFF (Wick Allowed)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="sectorFilter">Sector</label>
+          <select id="sectorFilter">
+            <option value="ALL" selected>All Sectors</option>
+            <option value="BANK">Nifty Bank</option>
+            <option value="FIN">Fin Service</option>
+            <option value="IT">Nifty IT</option>
+            <option value="AUTO">Nifty Auto</option>
+            <option value="PHARMA">Nifty Pharma</option>
+            <option value="METAL">Nifty Metal</option>
+            <option value="FMCG">Nifty FMCG</option>
+            <option value="ENERGY">Nifty Energy</option>
+            <option value="INFRA">Nifty Infra</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="sectorAlignFilter">Sector Align</label>
+          <select id="sectorAlignFilter">
+            <option value="false" selected>OFF (All · 68.9% Win)</option>
+            <option value="true">ON (Strict · 77.8% Win)</option>
+          </select>
+        </div>
+        <button class="btn btn-primary" id="runBacktestBtn">Run Backtest</button>
+      </div>
+
+      <div style="margin-top:8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <span style="font-size:0.75rem; color:var(--text-muted);">Recent Days:</span>
+        <div id="recentDatesBar" style="display:flex; gap:5px; flex-wrap:wrap;"></div>
+        <span style="font-size:0.75rem; color:var(--text-muted); margin-left:8px;">Quick Duration:</span>
+        <div style="display:flex; gap:5px;">
+          <button type="button" class="btn btn-secondary" style="padding:3px 9px; font-size:0.74rem;" onclick="selectDuration(5)">Last 5D</button>
+          <button type="button" class="btn btn-secondary" style="padding:3px 9px; font-size:0.74rem;" onclick="selectDuration(10)">Last 10D</button>
+          <button type="button" class="btn btn-secondary" style="padding:3px 9px; font-size:0.74rem;" onclick="selectDuration(20)">Last 20D</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="errorBanner" class="controls-card" style="display:none; border-color:var(--amber); background:var(--amber-bg); margin-bottom:18px;">
+      <strong id="errorMsg"></strong>
+      <div id="nearestDatesBar" style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap;"></div>
+    </div>
+
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Trades Triggered</div>
+        <div class="kpi-value" id="kpiTotal">—</div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">Target Achieved</div>
+        <div class="kpi-value" id="kpiTargets">—</div>
+      </div>
+      <div class="kpi-card red">
+        <div class="kpi-label">Failed (SL Hit)</div>
+        <div class="kpi-value" id="kpiFailed">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">EOD Profit / Loss</div>
+        <div class="kpi-value" id="kpiEod">—</div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">Win Rate (Accuracy)</div>
+        <div class="kpi-value" id="kpiAccuracy">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Avg / Net P&amp;L</div>
+        <div class="kpi-value" id="kpiPnl">—</div>
+      </div>
+    </section>
+
+    <section class="table-card">
+      <div class="table-header">
+        <div>
+          <h2>Backtest Trade Log</h2>
+          <p class="table-sub" id="btTableSub">Select a trading date and click Run Backtest.</p>
+        </div>
+        <button type="button" class="btn btn-secondary" id="fullScreenTableBtn" style="padding:5px 11px; font-size:0.78rem;">⛶ Full Screen Table</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Stock</th>
+              <th>Signal &amp; Setup</th>
+              <th>Prev H / L / C (Range%)</th>
+              <th>Entry Time</th>
+              <th>Entry (₹)</th>
+              <th>Target (₹)</th>
+              <th>Stop-Loss (₹)</th>
+              <th>Exit Time</th>
+              <th>Exit (₹)</th>
+              <th>Outcome</th>
+              <th>P&amp;L %</th>
+            </tr>
+          </thead>
+          <tbody id="backtestBody">
+            <tr><td colspan="12" class="empty-cell">Loading available trading dates...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js?v=3"></script>
+  <script>
+    let lastReport = null;
+    let allTradingDates = [];
+
+    function updateDateModeUI() {
+      const mode = document.getElementById("dateModeSelect").value;
+      document.getElementById("singleDateField").style.display = mode === "single" ? "flex" : "none";
+      document.getElementById("startDateField").style.display = mode === "range" ? "flex" : "none";
+      document.getElementById("endDateField").style.display = mode === "range" ? "flex" : "none";
+    }
+
+    function selectDuration(nDays) {
+      if (!allTradingDates.length) return;
+      document.getElementById("dateModeSelect").value = "range";
+      updateDateModeUI();
+      const endD = allTradingDates[allTradingDates.length - 1];
+      const startD = allTradingDates[Math.max(0, allTradingDates.length - nDays)];
+      document.getElementById("backtestStartDate").value = startD;
+      document.getElementById("backtestEndDate").value = endD;
+      runBacktest();
+    }
+
+    async function initDates() {
+      const res = await fetch("/api/nifty50/trading-dates");
+      const data = await res.json();
+      allTradingDates = data.dates || [];
+      if (data.min_date && data.max_date) {
+        document.getElementById("dateRangePill").textContent = `${data.min_date} → ${data.max_date}`;
+        const dateInput = document.getElementById("backtestDate");
+        dateInput.min = data.min_date;
+        dateInput.max = data.max_date;
+        dateInput.value = data.max_date;
+
+        const sInp = document.getElementById("backtestStartDate");
+        const eInp = document.getElementById("backtestEndDate");
+        sInp.min = data.min_date;
+        sInp.max = data.max_date;
+        eInp.min = data.min_date;
+        eInp.max = data.max_date;
+        sInp.value = allTradingDates[Math.max(0, allTradingDates.length - 5)] || data.max_date;
+        eInp.value = data.max_date;
+      }
+
+      const bar = document.getElementById("recentDatesBar");
+      bar.innerHTML = (data.recent_dates || []).slice(0, 10).map(d =>
+        `<button type="button" class="btn btn-secondary" style="padding:3px 9px; font-size:0.74rem;" onclick="selectDate('${d}')">${d}</button>`
+      ).join("");
+
+      if (data.max_date) {
+        runBacktest();
+      }
+    }
+
+    function selectDate(d) {
+      document.getElementById("dateModeSelect").value = "single";
+      updateDateModeUI();
+      document.getElementById("backtestDate").value = d;
+      runBacktest();
+    }
+
+    async function runBacktest() {
+      const mode = document.getElementById("dateModeSelect").value;
+      const dateStr = document.getElementById("backtestDate").value;
+      const startStr = document.getElementById("backtestStartDate").value;
+      const endStr = document.getElementById("backtestEndDate").value;
+      if (mode === "single" && !dateStr) return;
+      if (mode === "range" && (!startStr || !endStr)) return;
+
+      const btn = document.getElementById("runBacktestBtn");
+      btn.disabled = true;
+      btn.textContent = "Simulating...";
+      document.getElementById("errorBanner").style.display = "none";
+      const label = mode === "range" ? `${startStr} → ${endStr}` : dateStr;
+      document.getElementById("backtestBody").innerHTML = `<tr><td colspan="12" class="empty-cell">Replaying ${label} across Nifty 50...</td></tr>`;
+
+      const params = new URLSearchParams({
+        setup_mode: document.getElementById("setupMode").value,
+        direction: document.getElementById("directionFilter").value,
+        level_filter: document.getElementById("levelFilter").value,
+        zone_tol_pct: document.getElementById("zoneTol").value,
+        min_range_pct: document.getElementById("minRangePct").value,
+        max_range_pct: document.getElementById("maxRangePct").value,
+        sl_buffer_pct: document.getElementById("slBuffer").value,
+        target_mode: document.getElementById("targetMode").value,
+        rr_mult: document.getElementById("rrMult").value,
+        entry_window: document.getElementById("entryWindow").value,
+        vwap_ema_filter: document.getElementById("vwapEmaFilter").value,
+        daily_trend_filter: document.getElementById("dailyTrendFilter").value,
+        sector_filter: document.getElementById("sectorFilter").value,
+        sector_align: document.getElementById("sectorAlignFilter").value,
+        price_action: document.getElementById("priceActionFilter").value,
+      });
+      if (mode === "range") {
+        params.set("start_date", startStr);
+        params.set("end_date", endStr);
+      } else {
+        params.set("date", dateStr);
+      }
+
+      try {
+        const res = await fetch(`/api/nifty50/backtest?${params.toString()}`);
+        const data = await res.json();
+
+        if (!data.valid_trading_day) {
+          document.getElementById("errorBanner").style.display = "block";
+          document.getElementById("errorMsg").textContent = data.message || "Invalid trading date.";
+          document.getElementById("nearestDatesBar").innerHTML = (data.nearest_dates || []).map(d =>
+            `<button type="button" class="btn btn-secondary" style="padding:4px 10px; font-size:0.76rem;" onclick="selectDate('${d}')">Try ${d}</button>`
+          ).join("");
+          document.getElementById("backtestBody").innerHTML = `<tr><td colspan="11" class="empty-cell">No trades — select a valid NSE trading day above.</td></tr>`;
+          return;
+        }
+
+        lastReport = data;
+        const s = data.summary;
+        document.getElementById("kpiTotal").textContent = s.total_suggested;
+        document.getElementById("kpiTargets").textContent = s.targets_achieved;
+        document.getElementById("kpiFailed").textContent = s.failed_sl;
+        document.getElementById("kpiEod").textContent = `${s.eod_profit}W / ${s.eod_loss}L`;
+        document.getElementById("kpiAccuracy").textContent = `${s.accuracy_pct.toFixed(1)}%`;
+        document.getElementById("kpiPnl").textContent = `${fmtPct(s.avg_pnl_pct)} / ${fmtPct(s.net_pnl_pct)}`;
+        document.getElementById("btTableSub").textContent = `Date: ${data.date}${data.days_tested ? ` (${data.days_tested} days)` : ""} · Resolution: ${data.resolution_mode}`;
+
+        const rows = data.results || [];
+        if (!rows.length) {
+          document.getElementById("backtestBody").innerHTML = `<tr><td colspan="12" class="empty-cell">No Nifty 50 S/R setups triggered on ${data.date} with current filters.</td></tr>`;
+          return;
+        }
+
+        document.getElementById("backtestBody").innerHTML = rows.map((r, idx) => {
+          const pnlColor = r.pnl_pct > 0 ? "var(--green)" : (r.pnl_pct < 0 ? "var(--red)" : "var(--text)");
+          return `
+            <tr class="clickable-row" data-idx="${idx}">
+              <td class="mono" style="white-space:nowrap;">${r.date || data.date}</td>
+              <td>
+                <span class="sym">${r.symbol}</span>
+                <div class="sec" style="font-size:0.67rem; white-space:normal; word-break:break-word;">${r.security}</div>
+                ${r.sector ? `<span class="pill" style="font-size:0.63rem; padding:1px 5px; margin-top:2px; display:inline-block; ${r.sector_chg_pct !== null && r.sector_chg_pct !== undefined ? (r.sector_chg_pct >= 0 ? 'color:var(--green);' : 'color:var(--red);') : ''}">${r.sector}${r.sector_chg_pct !== null && r.sector_chg_pct !== undefined ? ` ${r.sector_chg_pct >= 0 ? '+' : ''}${r.sector_chg_pct.toFixed(2)}%` : ''}</span>` : ''}
+              </td>
+              <td>
+                <div style="display:flex; align-items:center; gap:5px; flex-wrap:nowrap;">
+                  ${signalBadge(r.signal)}
+                  <span class="pill" style="font-size:0.69rem; padding:1px 6px; white-space:nowrap;">${r.setup_type}</span>
+                </div>
+              </td>
+              <td class="mono" style="white-space:nowrap;">
+                <span>H:${fmtPrice(r.prev_high)} L:${fmtPrice(r.prev_low)} C:${fmtPrice(r.prev_close)}</span>
+                <span style="color:var(--cyan);"> (${r.prev_range_pct.toFixed(2)}%)</span>
+              </td>
+              <td class="mono">${r.entry_time}</td>
+              <td class="mono" style="font-weight:700;">${fmtPrice(r.entry_price)}</td>
+              <td class="mono" style="color:var(--green);">${fmtPrice(r.target_price)}</td>
+              <td class="mono" style="color:var(--red);">${fmtPrice(r.stop_loss)}</td>
+              <td class="mono">${r.hit_time}</td>
+              <td class="mono" style="font-weight:700;">${fmtPrice(r.exit_price)}</td>
+              <td>${outcomeBadge(r.outcome)}</td>
+              <td class="mono" style="font-weight:700; color:${pnlColor};">${fmtPct(r.pnl_pct)}</td>
+            </tr>
+          `;
+        }).join("");
+
+        document.querySelectorAll("#backtestBody tr.clickable-row").forEach(tr => {
+          tr.addEventListener("click", () => {
+            const item = rows[Number(tr.getAttribute("data-idx"))];
+            if (item && window.openStockChart) {
+              openStockChart({ ...item, date: item.date || data.date });
+            }
+          });
+        });
+      } catch (err) {
+        document.getElementById("backtestBody").innerHTML = `<tr><td colspan="11" class="empty-cell">Error running backtest: ${err.message}</td></tr>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Run Backtest";
+      }
+    }
+
+    document.getElementById("dateModeSelect").addEventListener("change", () => {
+      updateDateModeUI();
+      runBacktest();
+    });
+    document.getElementById("runBacktestBtn").addEventListener("click", runBacktest);
+    ["backtestDate", "backtestStartDate", "backtestEndDate", "setupMode", "directionFilter", "levelFilter", "zoneTol", "minRangePct", "maxRangePct", "slBuffer", "targetMode", "rrMult", "entryWindow", "vwapEmaFilter", "dailyTrendFilter", "priceActionFilter", "sectorFilter", "sectorAlignFilter"].forEach(id => {
+      document.getElementById(id).addEventListener("change", runBacktest);
+    });
+
+    document.getElementById("saveLogBtn").addEventListener("click", async () => {
+      if (!lastReport || !lastReport.results || !lastReport.results.length) return;
+      const btn = document.getElementById("saveLogBtn");
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+      try {
+        const res = await fetch("/api/nifty50/tradelog/save-backtest", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ date: lastReport.date, results: lastReport.results }),
+        });
+        const data = await res.json();
+        btn.textContent = `✓ Saved (${data.saved || 0} new)`;
+        setTimeout(() => { btn.textContent = "＋ Save to Trade Log"; btn.disabled = false; }, 2000);
+      } catch (e) {
+        btn.textContent = "＋ Save to Trade Log";
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById("exportReportBtn").addEventListener("click", () => {
+      if (!lastReport || !lastReport.results || !lastReport.results.length) return;
+      const headers = ["Date", "Symbol", "Signal", "Setup", "Prev High", "Prev Low", "Prev Close", "Prev Range %", "Entry Time", "Entry", "Target", "Stop-Loss", "Exit Time", "Exit", "Outcome", "P&L %", "Resolution"];
+      const rows = lastReport.results.map(r => [lastReport.date, r.symbol, r.signal, r.setup_type, r.prev_high, r.prev_low, r.prev_close, r.prev_range_pct, r.entry_time, r.entry_price, r.target_price, r.stop_loss, r.hit_time, r.exit_price, r.outcome, r.pnl_pct, r.resolution]);
+      downloadCSV(`nifty50_sr_backtest_${lastReport.date}.csv`, headers, rows);
+    });
+
+    document.getElementById("fullScreenTableBtn").addEventListener("click", () => {
+      const isFs = document.body.classList.toggle("table-fullscreen");
+      document.getElementById("fullScreenTableBtn").textContent = isFs ? "✕ Exit Full Screen" : "⛶ Full Screen Table";
+    });
+
+    initDates();
+  </script>
+  <script src="/static/chart.js?v=13"></script>
+</body>
+</html>

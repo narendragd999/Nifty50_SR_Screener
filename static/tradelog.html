@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trade Log &amp; Target Tracking — Nifty 50 S/R</title>
+  <link rel="stylesheet" href="/static/styles.css?v=4" />
+  <style>
+    .container { max-width: 100% !important; padding: 8px 14px !important; }
+    .page-header { margin-bottom: 6px !important; align-items: center !important; }
+    .page-title h1 { font-size: 1.08rem !important; }
+    .page-title p { display: none !important; }
+    .controls-card { padding: 8px 12px !important; margin-bottom: 8px !important; }
+    .controls-grid { gap: 6px 8px !important; }
+    .field { min-width: 100px !important; gap: 2px !important; }
+    .field label { font-size: 0.65rem !important; }
+    .field input, .field select { padding: 4px 7px !important; font-size: 0.76rem !important; }
+    .kpi-grid { gap: 8px !important; margin-bottom: 8px !important; grid-template-columns: repeat(7, minmax(0, 1fr)) !important; }
+    .kpi-card { padding: 6px 10px !important; display: flex; justify-content: space-between; align-items: center; }
+    .kpi-label { font-size: 0.66rem !important; }
+    .kpi-value { font-size: 1.02rem !important; margin-top: 0 !important; }
+    .table-header { padding: 7px 12px !important; }
+    .table-header h2 { font-size: 0.92rem !important; }
+    .table-wrap { overflow: visible !important; }
+    table { width: 100%; }
+    th, td { padding: 3px 6px !important; font-size: 0.73rem !important; line-height: 1.2 !important; }
+    thead th { position: sticky; top: 64px; z-index: 5; background: var(--bg-elevated, #111827); }
+    body.table-fullscreen .page-header,
+    body.table-fullscreen .controls-card,
+    body.table-fullscreen .kpi-grid { display: none !important; }
+  </style>
+</head>
+<body>
+  <nav class="navbar">
+    <div class="brand">
+      <div class="brand-icon">N50</div>
+      <div>
+        <div>Nifty 50 S/R Screener</div>
+      </div>
+    </div>
+    <div class="nav-links">
+      <a href="/" class="nav-link">Intraday Screener &amp; Trades</a>
+      <a href="/near-sr" class="nav-link">Near S/R (Raw)</a>
+      <a href="/backtest" class="nav-link">Historical Backtest</a>
+      <a href="/tradelog" class="nav-link active">Trade Log</a>
+      <a href="/movers" class="nav-link">Gainers &amp; Losers (5m)</a>
+    </div>
+    <div class="nav-meta">
+      <span class="pill">Persistent SQLite Log</span>
+    </div>
+  </nav>
+
+  <main class="container">
+    <div class="page-header">
+      <div class="page-title">
+        <h1>Trade Log &amp; Setup Outcome Tracker</h1>
+        <p>Automatically logs every screened Nifty 50 S/R setup (and saved backtest trades), tracks how many achieved target vs failed, and records complete entry/exit details.</p>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <select id="generateModeSelect" title="Single Date or Date Duration" style="background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:5px 9px; font-size:0.78rem; font-family:inherit;">
+          <option value="single" selected>Single Date</option>
+          <option value="range">Date Duration (From → To)</option>
+        </select>
+        <span id="singleDateWrap" style="display:inline-flex; align-items:center; gap:4px;">
+          <input type="date" id="generateDateInput" title="Select date to generate trades" style="color-scheme:dark; background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:5px 9px; font-size:0.78rem; font-family:inherit;" />
+        </span>
+        <span id="rangeDateWrap" style="display:none; align-items:center; gap:5px; flex-wrap:wrap;">
+          <input type="date" id="generateStartDate" title="From Date" style="color-scheme:dark; background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:5px 8px; font-size:0.78rem; font-family:inherit;" />
+          <span style="color:var(--text-muted); font-size:0.78rem;">→</span>
+          <input type="date" id="generateEndDate" title="To Date" style="color-scheme:dark; background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:5px 8px; font-size:0.78rem; font-family:inherit;" />
+          <button type="button" class="btn btn-secondary quick-dur-btn" data-days="5" style="padding:4px 8px; font-size:0.72rem;">5D</button>
+          <button type="button" class="btn btn-secondary quick-dur-btn" data-days="10" style="padding:4px 8px; font-size:0.72rem;">10D</button>
+          <button type="button" class="btn btn-secondary quick-dur-btn" data-days="20" style="padding:4px 8px; font-size:0.72rem;">20D</button>
+        </span>
+        <select id="generateVwapEma" title="EMA 9 + VWAP Momentum Filter" style="background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:5px 9px; font-size:0.78rem; font-family:inherit;">
+          <option value="false" selected>Momentum: OFF (All S/R)</option>
+          <option value="true">Momentum: ON (EMA 9 + VWAP)</option>
+        </select>
+        <select id="generateDailyTrend" title="Daily EMA 20 Trend Filter" style="background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:5px 9px; font-size:0.78rem; font-family:inherit;">
+          <option value="true" selected>Trend: EMA20 + RSI 35–65</option>
+          <option value="false">Trend: OFF (All)</option>
+        </select>
+        <select id="generateSectorAlign" title="Sector Index Alignment Filter" style="background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:5px 9px; font-size:0.78rem; font-family:inherit;">
+          <option value="false" selected>Sector Align: OFF (68.9%)</option>
+          <option value="true">Sector Align: ON (77.8%)</option>
+        </select>
+        <select id="generatePriceAction" title="5m Candle Color + Close Price Action Filter" style="background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:5px 9px; font-size:0.78rem; font-family:inherit;">
+          <option value="true" selected>Price Action: ON (Strict Bar)</option>
+          <option value="false">Price Action: OFF (Wick Allowed)</option>
+        </select>
+        <button class="btn btn-primary" id="generateTradesBtn">⚡ Generate Trades</button>
+        <button class="btn btn-secondary" id="evaluateBtn">↻ Sync &amp; Evaluate Outcomes</button>
+        <button class="btn btn-secondary" id="exportLogBtn">↓ Export CSV</button>
+        <button class="btn btn-secondary" id="clearLogBtn" style="border-color:var(--red); color:var(--red);">✕ Clear Log</button>
+      </div>
+    </div>
+
+    <section class="controls-card">
+      <div class="controls-grid">
+        <div class="field">
+          <label for="dateFilter">Trade Date</label>
+          <select id="dateFilter">
+            <option value="">All Dates</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="filterStartDate">From Date</label>
+          <input type="date" id="filterStartDate" style="color-scheme:dark;" />
+        </div>
+        <div class="field">
+          <label for="filterEndDate">To Date</label>
+          <input type="date" id="filterEndDate" style="color-scheme:dark;" />
+        </div>
+        <div class="field">
+          <label for="outcomeFilter">Outcome</label>
+          <select id="outcomeFilter">
+            <option value="ALL" selected>All Outcomes</option>
+            <option value="TARGET_ACHIEVED">✓ Target Achieved</option>
+            <option value="FAILED">✕ Failed (SL Hit)</option>
+            <option value="EOD_PROFIT">● EOD Profit</option>
+            <option value="EOD_LOSS">● EOD Loss</option>
+            <option value="OPEN">◷ Open / Tracking</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="directionFilter">Direction</label>
+          <select id="directionFilter">
+            <option value="ALL" selected>All (BUY &amp; SELL)</option>
+            <option value="BUY">BUY Only</option>
+            <option value="SELL">SELL Only</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="sourceFilter">Source</label>
+          <select id="sourceFilter">
+            <option value="ALL" selected>All Sources</option>
+            <option value="SCREENER">Live Screener</option>
+            <option value="BACKTEST">Saved Backtest</option>
+          </select>
+        </div>
+        <div class="field grow">
+          <label for="searchInput">Filter Symbol / Setup</label>
+          <input type="text" id="searchInput" placeholder="e.g. RELIANCE, Support @ Prev Low..." />
+        </div>
+      </div>
+    </section>
+
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Total Logged Setups</div>
+        <div class="kpi-value" id="kpiTotal">—</div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">Target Achieved</div>
+        <div class="kpi-value" id="kpiAchieved">—</div>
+      </div>
+      <div class="kpi-card red">
+        <div class="kpi-label">Not Achieved (SL / Loss)</div>
+        <div class="kpi-value" id="kpiNotAchieved">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">EOD Profit / Loss</div>
+        <div class="kpi-value" id="kpiEod">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Open / Tracking</div>
+        <div class="kpi-value" id="kpiOpen">—</div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">Win Rate (Closed)</div>
+        <div class="kpi-value" id="kpiWinRate">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Avg / Net P&amp;L</div>
+        <div class="kpi-value" id="kpiPnl">—</div>
+      </div>
+    </section>
+
+    <section class="table-card">
+      <div class="table-header">
+        <div>
+          <h2>Complete Trade Log</h2>
+          <p class="table-sub" id="logTableSub">Loading trade log...</p>
+        </div>
+        <button type="button" class="btn btn-secondary" id="fullScreenTableBtn" style="padding:5px 11px; font-size:0.78rem;">⛶ Full Screen Table</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date &amp; Source</th>
+              <th>Stock</th>
+              <th>Signal &amp; Setup</th>
+              <th>Prev H / L / C (Range%)</th>
+              <th>Entry Time &amp; Price</th>
+              <th>Target Exit (₹)</th>
+              <th>Stop-Loss Exit (₹)</th>
+              <th>R:R &amp; Score</th>
+              <th>Exit Time &amp; Price</th>
+              <th>Outcome</th>
+              <th>P&amp;L %</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody id="tradeLogBody">
+            <tr><td colspan="12" class="empty-cell">Loading logged trades...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js?v=3"></script>
+  <script>
+    let allTrades = [];
+
+    function renderTrades(trades) {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const filtered = q
+        ? trades.filter(t =>
+            t.symbol.toLowerCase().includes(q) ||
+            (t.security || "").toLowerCase().includes(q) ||
+            (t.setup_type || "").toLowerCase().includes(q)
+          )
+        : trades;
+
+      const tbody = document.getElementById("tradeLogBody");
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="12" class="empty-cell">No logged trades match the current filters. Run the Intraday Screener or save a Backtest to populate the Trade Log.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((t, idx) => {
+        const pnl = Number(t.pnl_pct || 0);
+        const pnlColor = pnl > 0 ? "var(--green)" : (pnl < 0 ? "var(--red)" : "var(--text)");
+        const reasonsStr = Array.isArray(t.reasons) && t.reasons.length ? t.reasons.join(" · ") : `Ref Level ${fmtPrice(t.ref_level)}`;
+        return `
+          <tr class="clickable-row" data-idx="${idx}">
+            <td class="mono" style="white-space:nowrap;">
+              <div style="font-weight:700;">${t.trade_date}</div>
+              <div style="font-size:0.67rem; color:var(--text-muted);">${t.source} · ${t.logged_at ? t.logged_at.slice(11, 16) : ""}</div>
+            </td>
+            <td>
+              <div class="sym">${t.symbol}</div>
+              <div class="sec" style="font-size:0.66rem; white-space:normal; word-break:break-word;">${t.security}</div>
+            </td>
+            <td>
+              <div style="display:flex; align-items:center; gap:4px; flex-wrap:nowrap;">
+                ${signalBadge(t.signal)}
+                <span class="pill" style="font-size:0.68rem; padding:1px 6px; white-space:nowrap;">${t.setup_type}</span>
+              </div>
+            </td>
+            <td class="mono" style="white-space:nowrap;">
+              <div>H:${fmtPrice(t.prev_high)} L:${fmtPrice(t.prev_low)}</div>
+              <div>C:${fmtPrice(t.prev_close)} <span style="color:var(--cyan);">(${Number(t.prev_range_pct || 0).toFixed(2)}%)</span></div>
+            </td>
+            <td class="mono" style="white-space:nowrap;">
+              <div style="font-weight:700;">${fmtPrice(t.entry_price)}</div>
+              <div style="font-size:0.68rem; color:var(--text-muted);">@ ${t.entry_time || "—"}</div>
+            </td>
+            <td class="mono" style="color:var(--green); font-weight:700; white-space:nowrap;">
+              <div>${fmtPrice(t.target_price)}</div>
+              <div style="font-size:0.68rem;">+${Number(t.target_pct || 0).toFixed(2)}%</div>
+            </td>
+            <td class="mono" style="color:var(--red); font-weight:700; white-space:nowrap;">
+              <div>${fmtPrice(t.stop_loss)}</div>
+              <div style="font-size:0.68rem;">-${Number(t.sl_pct || 0).toFixed(2)}%</div>
+            </td>
+            <td class="mono" style="white-space:nowrap;">
+              <div>1:${Number(t.risk_reward || 0).toFixed(2)}</div>
+              <div style="font-size:0.68rem; color:var(--text-muted);">S:${t.score || 0}</div>
+            </td>
+            <td class="mono" style="white-space:nowrap;">
+              <div style="font-weight:700;">${t.exit_price !== null && t.exit_price !== undefined ? fmtPrice(t.exit_price) : "—"}</div>
+              <div style="font-size:0.68rem; color:var(--text-muted);">@ ${t.exit_time || "—"}</div>
+            </td>
+            <td style="white-space:nowrap;">
+              ${outcomeBadge(t.outcome)}
+              <div style="font-size:0.67rem; color:var(--text-muted);">${t.resolution || ""}</div>
+            </td>
+            <td class="mono" style="font-weight:700; color:${pnlColor}; white-space:nowrap;">${fmtPct(pnl)}</td>
+            <td>
+              <div style="display:flex; align-items:flex-start; gap:6px;">
+                <span style="font-size:0.70rem; color:var(--text-muted); white-space:normal; word-break:break-word; min-width:180px;">${reasonsStr}</span>
+                <button class="btn btn-secondary" style="padding:1px 6px; font-size:0.68rem; flex-shrink:0;" onclick="deleteTrade(${t.id})" title="Delete">✕</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      tbody.querySelectorAll("tr.clickable-row").forEach(tr => {
+        tr.addEventListener("click", (e) => {
+          if (e.target.closest("button")) return;
+          const item = filtered[Number(tr.getAttribute("data-idx"))];
+          if (item && window.openStockChart) openStockChart(item);
+        });
+      });
+    }
+
+    async function loadTradeLog(evaluate = true, overrideDate = null, overrideRange = null) {
+      const targetDate = overrideRange ? "" : (overrideDate !== null ? overrideDate : document.getElementById("dateFilter").value);
+      const startDate = overrideRange ? (overrideRange.startDate || "") : (overrideDate !== null ? "" : document.getElementById("filterStartDate").value);
+      const endDate = overrideRange ? (overrideRange.endDate || "") : (overrideDate !== null ? "" : document.getElementById("filterEndDate").value);
+      const params = new URLSearchParams({
+        date: targetDate,
+        start_date: targetDate ? "" : startDate,
+        end_date: targetDate ? "" : endDate,
+        outcome: document.getElementById("outcomeFilter").value,
+        direction: document.getElementById("directionFilter").value,
+        source: document.getElementById("sourceFilter").value,
+        evaluate: evaluate ? "true" : "false",
+      });
+
+      try {
+        const res = await fetch(`/api/nifty50/tradelog?${params.toString()}`);
+        const data = await res.json();
+        allTrades = data.trades || [];
+
+        const dateSel = document.getElementById("dateFilter");
+        const curDate = targetDate;
+        const dates = data.available_dates || [];
+        dateSel.innerHTML = `<option value="">All Dates (${dates.length})</option>` +
+          dates.map(d => `<option value="${d}" ${d === curDate ? "selected" : ""}>${d}</option>`).join("");
+
+        const s = data.summary || {};
+        document.getElementById("kpiTotal").textContent = s.total ?? 0;
+        document.getElementById("kpiAchieved").textContent = `${s.target_achieved ?? 0} (${(s.target_hit_pct ?? 0).toFixed(1)}%)`;
+        document.getElementById("kpiNotAchieved").textContent = `${s.not_achieved ?? 0} (${s.failed_sl ?? 0} SL)`;
+        document.getElementById("kpiEod").textContent = `${s.eod_profit ?? 0}W / ${s.eod_loss ?? 0}L`;
+        document.getElementById("kpiOpen").textContent = s.open_count ?? 0;
+        document.getElementById("kpiWinRate").textContent = `${(s.win_rate_pct ?? 0).toFixed(1)}%`;
+        document.getElementById("kpiPnl").textContent = `${fmtPct(s.avg_pnl_pct ?? 0)} / ${fmtPct(s.net_pnl_pct ?? 0)}`;
+        document.getElementById("logTableSub").textContent = `Showing ${allTrades.length} logged setups · Closed: ${s.closed_count ?? 0} · Open: ${s.open_count ?? 0}`;
+
+        renderTrades(allTrades);
+      } catch (err) {
+        document.getElementById("tradeLogBody").innerHTML = `<tr><td colspan="12" class="empty-cell">Error loading trade log: ${err.message}</td></tr>`;
+      }
+    }
+
+    async function deleteTrade(id) {
+      await fetch(`/api/nifty50/tradelog/${id}`, { method: "DELETE" });
+      loadTradeLog(false);
+    }
+
+    let availableTradingDates = [];
+    async function initGenerateDate() {
+      try {
+        const res = await fetch("/api/nifty50/trading-dates");
+        const data = await res.json();
+        availableTradingDates = data.dates || [];
+        const inp = document.getElementById("generateDateInput");
+        const startInp = document.getElementById("generateStartDate");
+        const endInp = document.getElementById("generateEndDate");
+        if (data.min_date && data.max_date) {
+          [inp, startInp, endInp].forEach(el => {
+            el.min = data.min_date;
+            el.max = data.max_date;
+          });
+          inp.value = data.max_date;
+          endInp.value = data.max_date;
+          if (availableTradingDates.length >= 5) {
+            startInp.value = availableTradingDates[Math.max(0, availableTradingDates.length - 5)];
+          } else {
+            startInp.value = data.min_date;
+          }
+        }
+      } catch (e) {}
+    }
+
+    document.getElementById("generateModeSelect").addEventListener("change", (e) => {
+      const isRange = e.target.value === "range";
+      document.getElementById("singleDateWrap").style.display = isRange ? "none" : "inline-flex";
+      document.getElementById("rangeDateWrap").style.display = isRange ? "inline-flex" : "none";
+    });
+
+    document.querySelectorAll(".quick-dur-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const n = parseInt(btn.dataset.days || "5", 10);
+        if (!availableTradingDates.length) return;
+        const endD = availableTradingDates[availableTradingDates.length - 1];
+        const startD = availableTradingDates[Math.max(0, availableTradingDates.length - n)];
+        document.getElementById("generateStartDate").value = startD;
+        document.getElementById("generateEndDate").value = endD;
+      });
+    });
+
+    document.getElementById("generateTradesBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("generateTradesBtn");
+      btn.disabled = true;
+      btn.textContent = "Generating...";
+      try {
+        const mode = document.getElementById("generateModeSelect").value;
+        const vwapEma = document.getElementById("generateVwapEma").value === "true";
+        const dailyTrend = document.getElementById("generateDailyTrend").value === "true";
+        const sectorAlign = document.getElementById("generateSectorAlign").value === "true";
+        const priceAction = document.getElementById("generatePriceAction").value === "true";
+
+        if (mode === "range") {
+          const startDate = document.getElementById("generateStartDate").value;
+          const endDate = document.getElementById("generateEndDate").value;
+          const res = await fetch("/api/nifty50/tradelog/generate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              start_date: startDate,
+              end_date: endDate,
+              vwap_ema_filter: vwapEma,
+              daily_trend_filter: dailyTrend,
+              sector_align: sectorAlign,
+              price_action: priceAction,
+            }),
+          });
+          const data = await res.json();
+          document.getElementById("filterStartDate").value = startDate;
+          document.getElementById("filterEndDate").value = endDate;
+          document.getElementById("dateFilter").value = "";
+          btn.textContent = `✓ Generated ${data.total_found ?? data.generated ?? 0} (${startDate} → ${endDate})`;
+          await loadTradeLog(false, null, { startDate, endDate });
+        } else {
+          const pickedDate = document.getElementById("generateDateInput").value || document.getElementById("dateFilter").value || null;
+          const res = await fetch("/api/nifty50/tradelog/generate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ date: pickedDate, vwap_ema_filter: vwapEma, daily_trend_filter: dailyTrend, sector_align: sectorAlign, price_action: priceAction }),
+          });
+          const data = await res.json();
+          const genDate = data.date || pickedDate || "";
+          document.getElementById("filterStartDate").value = "";
+          document.getElementById("filterEndDate").value = "";
+          btn.textContent = `✓ Generated ${data.total_found ?? data.generated ?? 0} (${genDate})`;
+          await loadTradeLog(false, genDate);
+        }
+        setTimeout(() => { btn.textContent = "⚡ Generate Trades"; }, 2400);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById("evaluateBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("evaluateBtn");
+      btn.disabled = true;
+      btn.textContent = "Evaluating...";
+      try {
+        await loadTradeLog(true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "↻ Sync & Evaluate Outcomes";
+      }
+    });
+
+    document.getElementById("clearLogBtn").addEventListener("click", async () => {
+      if (!confirm("Clear all entries from the persistent Trade Log?")) return;
+      await fetch("/api/nifty50/tradelog", { method: "DELETE" });
+      loadTradeLog(false);
+    });
+
+    document.getElementById("searchInput").addEventListener("input", () => renderTrades(allTrades));
+    document.getElementById("dateFilter").addEventListener("change", () => {
+      if (document.getElementById("dateFilter").value) {
+        document.getElementById("filterStartDate").value = "";
+        document.getElementById("filterEndDate").value = "";
+      }
+      loadTradeLog(false);
+    });
+    ["filterStartDate", "filterEndDate"].forEach(id => {
+      document.getElementById(id).addEventListener("change", () => {
+        document.getElementById("dateFilter").value = "";
+        loadTradeLog(false);
+      });
+    });
+    ["outcomeFilter", "directionFilter", "sourceFilter"].forEach(id => {
+      document.getElementById(id).addEventListener("change", () => loadTradeLog(false));
+    });
+
+    document.getElementById("exportLogBtn").addEventListener("click", () => {
+      if (!allTrades.length) return;
+      const headers = ["Date", "Source", "Symbol", "Company", "Signal", "Setup Type", "Ref Level", "Prev High", "Prev Low", "Prev Close", "Prev Range %", "Entry Time", "Entry Price", "Target Exit", "SL Exit", "Target %", "SL %", "R:R", "Score", "Exit Time", "Exit Price", "Outcome", "P&L %", "Resolution", "Logged At"];
+      const rows = allTrades.map(t => [t.trade_date, t.source, t.symbol, t.security, t.signal, t.setup_type, t.ref_level, t.prev_high, t.prev_low, t.prev_close, t.prev_range_pct, t.entry_time, t.entry_price, t.target_price, t.stop_loss, t.target_pct, t.sl_pct, t.risk_reward, t.score, t.exit_time, t.exit_price, t.outcome, t.pnl_pct, t.resolution, t.logged_at]);
+      downloadCSV(`nifty50_trade_log.csv`, headers, rows);
+    });
+
+    document.getElementById("fullScreenTableBtn").addEventListener("click", () => {
+      const isFs = document.body.classList.toggle("table-fullscreen");
+      document.getElementById("fullScreenTableBtn").textContent = isFs ? "✕ Exit Full Screen" : "⛶ Full Screen Table";
+    });
+
+    initGenerateDate();
+    loadTradeLog(true);
+  </script>
+  <script src="/static/chart.js?v=13"></script>
+</body>
+</html>

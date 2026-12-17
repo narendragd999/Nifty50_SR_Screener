@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nifty 50 Prev-Day S/R Intraday Screener</title>
+  <link rel="stylesheet" href="/static/styles.css?v=4" />
+  <style>
+    .container {
+      max-width: 100% !important;
+      padding: 8px 14px !important;
+    }
+    .page-header {
+      margin-bottom: 6px !important;
+      align-items: center !important;
+    }
+    .page-title h1 {
+      font-size: 1.08rem !important;
+    }
+    .page-title p {
+      display: none !important;
+    }
+    .controls-card {
+      padding: 8px 12px !important;
+      margin-bottom: 8px !important;
+    }
+    .controls-grid {
+      gap: 6px 8px !important;
+    }
+    .field {
+      min-width: 92px !important;
+      gap: 2px !important;
+    }
+    .field label {
+      font-size: 0.65rem !important;
+    }
+    .field input, .field select {
+      padding: 4px 7px !important;
+      font-size: 0.76rem !important;
+    }
+    .kpi-grid {
+      gap: 8px !important;
+      margin-bottom: 8px !important;
+      grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    }
+    .kpi-card {
+      padding: 6px 10px !important;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .kpi-label {
+      font-size: 0.68rem !important;
+    }
+    .kpi-value {
+      font-size: 1.08rem !important;
+      margin-top: 0 !important;
+    }
+    .table-header {
+      padding: 7px 12px !important;
+    }
+    .table-header h2 {
+      font-size: 0.92rem !important;
+    }
+    .table-wrap {
+      overflow-x: hidden !important;
+    }
+    table {
+      width: 100%;
+      table-layout: auto;
+    }
+    th, td {
+      padding: 4px 6px !important;
+      font-size: 0.75rem !important;
+      line-height: 1.25 !important;
+    }
+    td .sym {
+      font-size: 0.80rem !important;
+    }
+    td .sec {
+      font-size: 0.68rem !important;
+      white-space: normal;
+      word-break: break-word;
+    }
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: var(--bg-elevated, #111827);
+    }
+    body.table-fullscreen .page-header,
+    body.table-fullscreen .controls-card,
+    body.table-fullscreen .kpi-grid {
+      display: none !important;
+    }
+    .clickable-row:hover td { background: rgba(56, 189, 248, 0.06); }
+    th.sortable {
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+      transition: color 0.15s ease;
+    }
+    th.sortable:hover { color: #38bdf8; }
+    th.sortable.sort-active { color: #38bdf8; }
+    .sort-ind { font-size: 0.72rem; opacity: 0.55; margin-left: 4px; }
+    th.sortable.sort-active .sort-ind { opacity: 1; }
+    #chartDrawingToolbar {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      width: 44px;
+      flex-shrink: 0;
+      background: #0f172a;
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 10px;
+      padding: 6px 5px;
+      align-items: center;
+    }
+    .tv-tool-btn {
+      position: relative;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      background: transparent;
+      color: #94a3b8;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .tv-tool-btn:hover {
+      background: rgba(148, 163, 184, 0.12);
+      color: #f1f5f9;
+    }
+    .tv-tool-btn.active-tool {
+      background: rgba(56, 189, 248, 0.16) !important;
+      color: #38bdf8 !important;
+      border-color: rgba(56, 189, 248, 0.45) !important;
+    }
+    .tv-tool-btn[data-tip]:hover::after {
+      content: attr(data-tip);
+      position: absolute;
+      left: 42px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      padding: 4px 9px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      font-weight: 500;
+      white-space: nowrap;
+      z-index: 50;
+      pointer-events: none;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    }
+    .tv-tool-sep {
+      height: 1px;
+      width: 22px;
+      background: rgba(148, 163, 184, 0.18);
+      margin: 3px 0;
+    }
+  </style>
+</head>
+<body>
+  <nav class="navbar">
+    <div class="brand">
+      <div class="brand-icon">N50</div>
+      <div>
+        <div>Nifty 50 S/R Screener</div>
+      </div>
+    </div>
+    <div class="nav-links">
+      <a href="/" class="nav-link active">Intraday Screener &amp; Trades</a>
+      <a href="/near-sr" class="nav-link">Near S/R (Raw)</a>
+      <a href="/backtest" class="nav-link">Historical Backtest</a>
+      <a href="/tradelog" class="nav-link">Trade Log</a>
+      <a href="/movers" class="nav-link">Gainers &amp; Losers (5m)</a>
+    </div>
+    <div class="nav-meta">
+      <button class="btn btn-secondary" id="telegramBtn" style="padding:5px 12px; font-size:0.78rem;">🔔 Telegram: <span id="tgStatusPill">OFF</span></button>
+      <button class="btn btn-secondary" id="autoRefreshToggle" style="padding:5px 12px; font-size:0.78rem;">⏱ Auto-Update (5m): ON · <span id="autoCountdown">05:00</span></button>
+      <span class="pill">Universe: <strong id="universeCount">50</strong></span>
+      <span class="pill">Session Date: <strong id="asOfDate">—</strong></span>
+    </div>
+  </nav>
+
+  <main class="container">
+    <div class="page-header">
+      <div class="page-title">
+        <h1>Nifty 50 Previous-Day Support &amp; Resistance Screener</h1>
+        <p>Screens all 50 Nifty stocks taking <strong>Support</strong> on Previous Day Low/Close (BUY) or <strong>Resistance</strong> on Previous Day High/Close (SELL) within your intraday range &amp; zone tolerance.</p>
+      </div>
+      <div style="display:flex; gap:10px;">
+        <button class="btn btn-secondary" id="refreshDataBtn">↻ Refresh Data</button>
+        <button class="btn btn-secondary" id="exportCsvBtn">↓ Export CSV</button>
+      </div>
+    </div>
+
+    <section class="controls-card">
+      <div class="controls-grid">
+        <div class="field">
+          <label for="setupMode">Setup Type</label>
+          <select id="setupMode">
+            <option value="SR_ONLY" selected>S/R Support &amp; Resistance Only (Current Time)</option>
+            <option value="ALL">All (S/R + Above PDH / Below PDL)</option>
+            <option value="BREAKOUT_ONLY">Above Prev High / Below Prev Low Only</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="directionFilter">Trade Direction</label>
+          <select id="directionFilter">
+            <option value="ALL" selected>All (Support BUY &amp; Resistance SELL)</option>
+            <option value="BUY">BUY Only (Prev Low / Close Support)</option>
+            <option value="SELL">SELL Only (Prev High / Close Resistance)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="levelFilter">S/R Reference Level</label>
+          <select id="levelFilter">
+            <option value="HL_ONLY" selected>Prev High &amp; Prev Low Only</option>
+            <option value="ALL">All (Prev High, Low &amp; Close)</option>
+            <option value="CLOSE_ONLY">Prev Close Only</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="zoneTol">Zone Range (±%)</label>
+          <select id="zoneTol">
+            <option value="0.20" selected>±0.20% (Tight · 68.9% Win)</option>
+            <option value="0.35">±0.35% (Balanced)</option>
+            <option value="0.50">±0.50% (Standard)</option>
+            <option value="0.75">±0.75% (Wide)</option>
+            <option value="1.00">±1.00% (Loose)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="minRangePct">Min Prev Range %</label>
+          <select id="minRangePct">
+            <option value="0.0">0.0% (Any)</option>
+            <option value="0.5">0.50%</option>
+            <option value="0.75" selected>0.75%</option>
+            <option value="1.0">1.00%</option>
+            <option value="1.5">1.50%</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="maxRangePct">Max Prev Range %</label>
+          <select id="maxRangePct">
+            <option value="3.5">3.5%</option>
+            <option value="5.0">5.0%</option>
+            <option value="6.0" selected>6.0%</option>
+            <option value="10.0">10.0%</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="slBuffer">SL Buffer (%)</label>
+          <select id="slBuffer">
+            <option value="0.25">0.25%</option>
+            <option value="0.40" selected>0.40%</option>
+            <option value="0.50">0.50%</option>
+            <option value="0.75">0.75%</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="targetMode">Exit Target Mode</label>
+          <select id="targetMode">
+            <option value="fixed_05" selected>Fixed 0.50% (1:1 Target/SL)</option>
+            <option value="prev_hl">Prev High/Low (Smart R:R)</option>
+            <option value="rr">Fixed Risk:Reward</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="rrMult">Fallback / Fixed R:R</label>
+          <select id="rrMult">
+            <option value="1.25">1 : 1.25</option>
+            <option value="1.5" selected>1 : 1.50</option>
+            <option value="2.0">1 : 2.00</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="nearEntryPct">Active Trade / Near Entry</label>
+          <select id="nearEntryPct">
+            <option value="0.25">≤ 0.25% (At Entry)</option>
+            <option value="0.50" selected>≤ 0.50% (Near Entry · Active)</option>
+            <option value="0.75">≤ 0.75% (Moderate)</option>
+            <option value="1.00">≤ 1.00% (Wide)</option>
+            <option value="0">All Setups (No Limit)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="entryWindow">Entry Window</label>
+          <select id="entryWindow">
+            <option value="AFTER_10_1300" selected>10:00 AM – 1:00 PM (Low SL)</option>
+            <option value="MORNING_1300">09:45 AM – 1:00 PM</option>
+            <option value="BEFORE_12">Before 12 PM (09:45–12:00)</option>
+            <option value="ALL">Full Session (09:45–14:30)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="vwapEmaFilter">EMA 9 + VWAP</label>
+          <select id="vwapEmaFilter">
+            <option value="false" selected>OFF (All S/R)</option>
+            <option value="true">ON (Momentum + Clear)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="dailyTrendFilter">Daily Trend</label>
+          <select id="dailyTrendFilter">
+            <option value="true" selected>ON (EMA20 + RSI 35–65)</option>
+            <option value="false">OFF (All Trends)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="priceActionFilter">Price Action</label>
+          <select id="priceActionFilter">
+            <option value="true" selected>ON (Strict Bar)</option>
+            <option value="false">OFF (Wick Allowed)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="sectorFilter">Sector</label>
+          <select id="sectorFilter">
+            <option value="ALL" selected>All Sectors</option>
+            <option value="BANK">Nifty Bank</option>
+            <option value="FIN">Fin Service</option>
+            <option value="IT">Nifty IT</option>
+            <option value="AUTO">Nifty Auto</option>
+            <option value="PHARMA">Nifty Pharma</option>
+            <option value="METAL">Nifty Metal</option>
+            <option value="FMCG">Nifty FMCG</option>
+            <option value="ENERGY">Nifty Energy</option>
+            <option value="INFRA">Nifty Infra</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="sectorAlignFilter">Sector Align</label>
+          <select id="sectorAlignFilter">
+            <option value="false" selected>OFF (All · 68.9% Win)</option>
+            <option value="true">ON (Strict · 77.8% Win)</option>
+          </select>
+        </div>
+        <div class="field grow">
+          <label for="searchInput">Filter Symbol / Company</label>
+          <input type="text" id="searchInput" placeholder="e.g. RELIANCE, HDFCBANK, TCS..." />
+        </div>
+        <button class="btn btn-primary" id="scanBtn">Screen Nifty 50</button>
+      </div>
+    </section>
+
+    <section class="controls-card" id="sectorStripCard" style="padding:6px 12px !important; margin-bottom:8px !important;">
+      <div id="sectorStrip" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; font-size:0.74rem;">
+        <span style="color:var(--text-muted); font-weight:600;">Indices &amp; Sectors:</span>
+        <span style="color:var(--text-muted);">Loading...</span>
+      </div>
+    </section>
+
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Screened Universe</div>
+        <div class="kpi-value" id="kpiScreened">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Setups Found</div>
+        <div class="kpi-value" id="kpiTotal">—</div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">Support (BUY)</div>
+        <div class="kpi-value" id="kpiBuy">—</div>
+      </div>
+      <div class="kpi-card red">
+        <div class="kpi-label">Resistance (SELL)</div>
+        <div class="kpi-value" id="kpiSell">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Avg Prev Day Range</div>
+        <div class="kpi-value" id="kpiAvgRange">—</div>
+      </div>
+    </section>
+
+    <section class="table-card">
+      <div class="table-header">
+        <div>
+          <h2>Intraday Trade Suggestions (Prev-Day S/R)</h2>
+          <p class="table-sub" id="tableSub">Loading Nifty 50 intraday &amp; daily data...</p>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span style="font-size:0.78rem; color:var(--text-muted);">💡 Click any stock row to view 3-day 5m chart</span>
+          <button type="button" class="btn btn-secondary" id="fullScreenTableBtn" style="padding:5px 11px; font-size:0.78rem;">⛶ Full Screen Table</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="sortable" data-sort="symbol" data-type="str">Stock <span class="sort-ind">⇅</span></th>
+              <th class="sortable" data-sort="signal" data-type="str">Signal &amp; Setup <span class="sort-ind">⇅</span></th>
+              <th class="sortable" data-sort="prev_high" data-type="num">Prev High / Low / Close <span class="sort-ind">⇅</span></th>
+              <th class="sortable" data-sort="prev_range_pct" data-type="num">Prev Range <span class="sort-ind">⇅</span></th>
+              <th class="sortable" data-sort="ltp" data-type="num">Today Low / High / LTP <span class="sort-ind">⇅</span></th>
+              <th class="sortable" data-sort="entry_price" data-type="num">Entry (₹) <span class="sort-ind">⇅</span></th>
+              <th class="sortable" data-sort="target_pct" data-type="num">Target Exit (₹) <span class="sort-ind">⇅</span></th>
+              <th class="sortable" data-sort="sl_pct" data-type="num">Stop-Loss Exit (₹) <span class="sort-ind">⇅</span></th>
+              <th class="sortable" data-sort="risk_reward" data-type="num">R:R <span class="sort-ind">⇅</span></th>
+              <th class="sortable sort-active" data-sort="score" data-type="num">Score &amp; Notes <span class="sort-ind">▼</span></th>
+            </tr>
+          </thead>
+          <tbody id="screenerBody">
+            <tr><td colspan="10" class="empty-cell">Scanning Nifty 50 stocks...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- TradingView-style 5-Minute Chart Modal -->
+  <div id="chartModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.82); z-index:110; place-items:center; padding:10px;">
+    <div class="controls-card" style="max-width:97vw; width:97vw; height:94vh; display:flex; flex-direction:column; margin:0; box-shadow:0 24px 60px rgba(0,0,0,0.75); padding:12px 14px;">
+      <!-- Top Header -->
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <h2 id="chartTitle" style="font-size:1.08rem; margin:0;">—</h2>
+          <span id="chartSignalBadge"></span>
+          <span id="chartSetupBadge" class="pill" style="font-size:0.74rem;"></span>
+        </div>
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          <div style="display:flex; gap:3px;">
+            <button type="button" class="btn btn-primary chart-tf-btn" data-tf="5m" style="padding:4px 9px; font-size:0.76rem;">5m</button>
+            <button type="button" class="btn btn-secondary chart-tf-btn" data-tf="15m" style="padding:4px 9px; font-size:0.76rem;">15m</button>
+            <button type="button" class="btn btn-secondary chart-tf-btn" data-tf="1d" style="padding:4px 9px; font-size:0.76rem;">1D</button>
+            <button type="button" class="btn btn-secondary chart-tf-btn" data-tf="1mo" style="padding:4px 9px; font-size:0.76rem;">1Mo</button>
+          </div>
+          <div style="display:flex; gap:3px;" id="chartDaysGroup">
+            <button type="button" class="btn btn-secondary chart-day-btn" data-days="2" style="padding:4px 9px; font-size:0.76rem;">2D</button>
+            <button type="button" class="btn btn-primary chart-day-btn" data-days="3" style="padding:4px 9px; font-size:0.76rem;">3D</button>
+            <button type="button" class="btn btn-secondary chart-day-btn" data-days="5" style="padding:4px 9px; font-size:0.76rem;">5D</button>
+            <button type="button" class="btn btn-secondary chart-day-btn" data-days="10" style="padding:4px 9px; font-size:0.76rem;">10D</button>
+            <button type="button" class="btn btn-secondary chart-day-btn" data-days="22" style="padding:4px 9px; font-size:0.76rem;">1M</button>
+            <button type="button" class="btn btn-secondary chart-day-btn" data-days="60" style="padding:4px 9px; font-size:0.76rem;">Max</button>
+          </div>
+          <select id="chartStyleSelect" style="padding:4px 8px; font-size:0.76rem; background:var(--bg-elevated, #111827); color:var(--text); border:1px solid var(--border); border-radius:6px;">
+            <option value="candles">Candles</option>
+            <option value="hollow">Hollow Candles</option>
+            <option value="line">Line</option>
+          </select>
+          <button type="button" class="btn btn-secondary" id="chartZoomInBtn" title="Zoom In" style="padding:4px 9px; font-size:0.78rem;">+</button>
+          <button type="button" class="btn btn-secondary" id="chartZoomOutBtn" title="Zoom Out" style="padding:4px 9px; font-size:0.78rem;">−</button>
+          <button type="button" class="btn btn-secondary" id="chartResetBtn" title="Reset View / Auto Fit" style="padding:4px 9px; font-size:0.76rem;">Auto</button>
+          <button type="button" class="btn btn-secondary" id="chartCloseBtn" style="padding:4px 10px;">✕</button>
+        </div>
+      </div>
+
+      <!-- Indicators & Trade Levels Strip -->
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:6px 10px; background:rgba(255,255,255,0.03); border-radius:8px; margin-bottom:8px; font-size:0.76rem;">
+        <div id="chartLevelsBar" style="display:flex; gap:12px; flex-wrap:wrap;" class="mono"></div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+          <label style="display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="ind_ema9" /> <span style="color:#fbbf24;">EMA 9</span></label>
+          <label style="display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="ind_ema21" /> <span style="color:#c084fc;">EMA 21</span></label>
+          <label style="display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="ind_vwap" /> <span style="color:#ec4899;">VWAP</span></label>
+          <label style="display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="ind_levels" /> <span>S/R Levels</span></label>
+          <label style="display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="ind_volume" /> <span>Vol</span></label>
+        </div>
+      </div>
+
+      <!-- Main Body: Left Drawing Toolbar + Canvas -->
+      <div style="display:flex; gap:8px; align-items:stretch; flex:1; min-height:0;">
+        <div id="chartDrawingToolbar">
+          <button type="button" class="tv-tool-btn chart-tool-btn active-tool" data-tool="crosshair" data-tip="Crosshair &amp; Pan (C / 1)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <line x1="12" y1="3" x2="12" y2="9"/><line x1="12" y1="15" x2="12" y2="21"/>
+              <line x1="3" y1="12" x2="9" y2="12"/><line x1="15" y1="12" x2="21" y2="12"/>
+              <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>
+            </svg>
+          </button>
+          <button type="button" class="tv-tool-btn chart-tool-btn" data-tool="measure" data-tip="Price &amp; Time Range (M / 2)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16.5 3.5l4 4L7.5 20.5l-4-4L16.5 3.5z"/>
+              <line x1="13.5" y1="6.5" x2="15.5" y2="8.5"/>
+              <line x1="10.5" y1="9.5" x2="12.5" y2="11.5"/>
+              <line x1="7.5" y1="12.5" x2="9.5" y2="14.5"/>
+            </svg>
+          </button>
+          <button type="button" class="tv-tool-btn chart-tool-btn" data-tool="trendline" data-tip="Trendline (T / 3)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <line x1="5" y1="18" x2="19" y2="6"/>
+              <circle cx="5" cy="18" r="2" fill="#0f172a"/>
+              <circle cx="19" cy="6" r="2" fill="#0f172a"/>
+            </svg>
+          </button>
+          <button type="button" class="tv-tool-btn chart-tool-btn" data-tool="hline" data-tip="Horizontal Line (H / 4)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <line x1="3" y1="12" x2="21" y2="12"/>
+              <circle cx="12" cy="12" r="2.2" fill="#0f172a"/>
+            </svg>
+          </button>
+          <button type="button" class="tv-tool-btn chart-tool-btn" data-tool="rect" data-tip="Zone / Rectangle (R / 5)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round">
+              <rect x="4" y="6" width="16" height="12" rx="1.5" fill="currentColor" fill-opacity="0.12"/>
+              <circle cx="4" cy="6" r="1.8" fill="#0f172a"/>
+              <circle cx="20" cy="18" r="1.8" fill="#0f172a"/>
+            </svg>
+          </button>
+          <button type="button" class="tv-tool-btn chart-tool-btn" data-tool="fib" data-tip="Fib Retracement (F / 6)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+              <line x1="4" y1="6" x2="20" y2="6"/>
+              <line x1="4" y1="10" x2="20" y2="10" stroke-dasharray="2.5 2.5"/>
+              <line x1="4" y1="14" x2="20" y2="14" stroke-dasharray="2.5 2.5"/>
+              <line x1="4" y1="18" x2="20" y2="18"/>
+              <circle cx="6" cy="6" r="1.5" fill="currentColor" stroke="none"/>
+              <circle cx="18" cy="18" r="1.5" fill="currentColor" stroke="none"/>
+            </svg>
+          </button>
+          <div class="tv-tool-sep"></div>
+          <button type="button" class="tv-tool-btn" id="toolUndoBtn" data-tip="Undo Drawing (Z / Ctrl+Z)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>
+            </svg>
+          </button>
+          <button type="button" class="tv-tool-btn" id="toolClearBtn" data-tip="Clear All Drawings (X / Del)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6"/>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+              <path d="M10 11v6"/><path d="M14 11v6"/>
+              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+            </svg>
+          </button>
+        </div>
+
+        <div style="position:relative; flex:1; height:100%; min-height:420px; background:#0b101b; border:1px solid var(--border); border-radius:10px; overflow:hidden;">
+          <canvas id="chartCanvas" style="width:100%; height:100%; display:block; cursor:grab;"></canvas>
+          <div id="chartOhlcHud" class="mono" style="position:absolute; top:8px; left:12px; font-size:0.75rem; color:var(--text-muted); pointer-events:none; background:rgba(11,16,27,0.84); padding:3px 8px; border-radius:6px;"></div>
+          <div id="chartLoading" style="position:absolute; inset:0; display:none; place-items:center; font-size:0.9rem; color:var(--text-muted); background:rgba(11,16,27,0.75);">Loading 5-minute chart...</div>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:flex-end; font-size:0.70rem; color:rgba(148,163,184,0.65); margin-top:6px;">
+        Drag: Pan Left/Right · Wheel: Zoom · Shift+Wheel / Trackpad: Scroll · Drag Right Axis: Y-Scale · Double-click: Reset
+      </div>
+    </div>
+  </div>
+
+  <!-- Telegram Alerts Modal -->
+  <div id="tgModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.68); z-index:100; place-items:center; padding:16px;">
+    <div class="controls-card" style="max-width:480px; width:100%; margin:0; box-shadow:0 20px 50px rgba(0,0,0,0.6);">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <h2 style="font-size:1.05rem;">🔔 Telegram Alert Settings</h2>
+        <button type="button" class="btn btn-secondary" id="tgCloseBtn" style="padding:4px 10px;">✕</button>
+      </div>
+      <p style="font-size:0.80rem; color:var(--text-muted); margin-bottom:14px;">
+        Enter your Telegram Bot Token (from <code>@BotFather</code>) and Chat ID (from <code>@userinfobot</code>). Alerts are deduplicated per stock/setup each day.
+      </p>
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        <div class="field">
+          <label for="tgBotToken">Bot Token</label>
+          <input type="text" id="tgBotToken" placeholder="123456789:ABCdefGHIjklMNOpqr..." />
+        </div>
+        <div class="field">
+          <label for="tgChatId">Chat ID</label>
+          <input type="text" id="tgChatId" placeholder="e.g. 987654321 or -1001234567890" />
+        </div>
+        <div class="field">
+          <label for="tgNotifyMode">Notify On</label>
+          <select id="tgNotifyMode">
+            <option value="ALL">All Setups (S/R + Above Prev High / Below Prev Low)</option>
+            <option value="BREAKOUT_ONLY">Above Prev High / Below Prev Low Breakouts Only</option>
+          </select>
+        </div>
+        <label style="display:flex; align-items:center; gap:8px; font-size:0.85rem; cursor:pointer;">
+          <input type="checkbox" id="tgEnabled" />
+          <span>Enable Automatic Telegram Alerts on Screener Scan (every 5 min)</span>
+        </label>
+        <div id="tgFeedback" style="font-size:0.80rem; min-height:18px;"></div>
+        <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:4px;">
+          <button type="button" class="btn btn-secondary" id="tgTestBtn">Send Test Alert</button>
+          <button type="button" class="btn btn-primary" id="tgSaveBtn">Save Settings</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=3"></script>
+  <script>
+    let lastRows = [];
+    let sortCol = "score";
+    let sortDir = "desc";
+    const AUTO_REFRESH_SECONDS = 300; // 5 minutes
+    let autoRefreshEnabled = true;
+    let secondsRemaining = AUTO_REFRESH_SECONDS;
+
+    function formatCountdown(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    function updateAutoRefreshUI() {
+      const btn = document.getElementById("autoRefreshToggle");
+      if (autoRefreshEnabled) {
+        btn.innerHTML = `⏱ Auto-Update (5m): ON · <span id="autoCountdown">${formatCountdown(secondsRemaining)}</span>`;
+      } else {
+        btn.innerHTML = `⏱ Auto-Update (5m): OFF`;
+      }
+    }
+
+    setInterval(() => {
+      if (!autoRefreshEnabled) return;
+      secondsRemaining -= 1;
+      if (secondsRemaining <= 0) {
+        secondsRemaining = AUTO_REFRESH_SECONDS;
+        loadScreener(true);
+      }
+      updateAutoRefreshUI();
+    }, 1000);
+
+    async function loadTelegramConfig() {
+      try {
+        const res = await fetch("/api/telegram/config");
+        const cfg = await res.json();
+        document.getElementById("tgBotToken").value = cfg.bot_token_masked || "";
+        document.getElementById("tgChatId").value = cfg.chat_id || "";
+        document.getElementById("tgNotifyMode").value = cfg.notify_mode || "ALL";
+        document.getElementById("tgEnabled").checked = Boolean(cfg.enabled);
+        const pill = document.getElementById("tgStatusPill");
+        pill.textContent = cfg.enabled && cfg.has_token ? "ON" : "OFF";
+        pill.style.color = cfg.enabled && cfg.has_token ? "var(--green)" : "var(--text-muted)";
+      } catch (e) {}
+    }
+
+    document.getElementById("telegramBtn").addEventListener("click", () => {
+      document.getElementById("tgFeedback").textContent = "";
+      document.getElementById("tgModal").style.display = "grid";
+      loadTelegramConfig();
+    });
+    document.getElementById("tgCloseBtn").addEventListener("click", () => {
+      document.getElementById("tgModal").style.display = "none";
+    });
+    document.getElementById("tgSaveBtn").addEventListener("click", async () => {
+      const fb = document.getElementById("tgFeedback");
+      fb.style.color = "var(--text-muted)";
+      fb.textContent = "Saving...";
+      const res = await fetch("/api/telegram/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bot_token: document.getElementById("tgBotToken").value,
+          chat_id: document.getElementById("tgChatId").value,
+          notify_mode: document.getElementById("tgNotifyMode").value,
+          enabled: document.getElementById("tgEnabled").checked,
+        }),
+      });
+      const data = await res.json();
+      fb.style.color = "var(--green)";
+      fb.textContent = "✓ Telegram settings saved.";
+      await loadTelegramConfig();
+    });
+    document.getElementById("tgTestBtn").addEventListener("click", async () => {
+      const fb = document.getElementById("tgFeedback");
+      fb.style.color = "var(--text-muted)";
+      fb.textContent = "Sending test message...";
+      const res = await fetch("/api/telegram/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bot_token: document.getElementById("tgBotToken").value,
+          chat_id: document.getElementById("tgChatId").value,
+        }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        fb.style.color = "var(--green)";
+        fb.textContent = "✓ Test message sent to Telegram!";
+      } else {
+        fb.style.color = "var(--red)";
+        fb.textContent = `✕ Failed: ${data.error || "Check Bot Token & Chat ID"}`;
+      }
+    });
+
+    document.getElementById("autoRefreshToggle").addEventListener("click", () => {
+      autoRefreshEnabled = !autoRefreshEnabled;
+      if (autoRefreshEnabled) {
+        secondsRemaining = AUTO_REFRESH_SECONDS;
+      }
+      updateAutoRefreshUI();
+    });
+
+    function updateSortHeaders() {
+      document.querySelectorAll("th.sortable").forEach(th => {
+        const col = th.getAttribute("data-sort");
+        const ind = th.querySelector(".sort-ind");
+        if (col === sortCol) {
+          th.classList.add("sort-active");
+          if (ind) ind.textContent = sortDir === "asc" ? "▲" : "▼";
+        } else {
+          th.classList.remove("sort-active");
+          if (ind) ind.textContent = "⇅";
+        }
+      });
+    }
+
+    document.querySelectorAll("th.sortable").forEach(th => {
+      th.addEventListener("click", () => {
+        const col = th.getAttribute("data-sort");
+        const dtype = th.getAttribute("data-type");
+        if (sortCol === col) {
+          sortDir = sortDir === "asc" ? "desc" : "asc";
+        } else {
+          sortCol = col;
+          sortDir = dtype === "str" ? "asc" : "desc";
+        }
+        updateSortHeaders();
+        renderRows(lastRows);
+      });
+    });
+
+    function renderRows(rows) {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const filtered = (q
+        ? rows.filter(r => r.symbol.toLowerCase().includes(q) || r.security.toLowerCase().includes(q) || r.setup_type.toLowerCase().includes(q))
+        : rows.slice()
+      ).sort((a, b) => {
+        const va = a[sortCol];
+        const vb = b[sortCol];
+        let cmp = 0;
+        if (typeof va === "string" || typeof vb === "string") {
+          cmp = String(va ?? "").localeCompare(String(vb ?? ""));
+        } else {
+          cmp = (Number(va) || 0) - (Number(vb) || 0);
+        }
+        return sortDir === "asc" ? cmp : -cmp;
+      });
+
+      const tbody = document.getElementById("screenerBody");
+      if (!filtered.length) {
+        const ew = document.getElementById("entryWindow").value;
+        if (!q && ew !== "ALL") {
+          tbody.innerHTML = `<tr><td colspan="10" class="empty-cell">Entry window (<strong>${ew === "MORNING_1300" ? "09:45 AM – 1:00 PM" : "09:45–12:00 PM"}</strong>) is closed or no setups matched. <button type="button" class="btn btn-secondary" style="margin-left:8px; padding:3px 10px; font-size:0.76rem;" onclick="document.getElementById('entryWindow').value='ALL'; loadScreener(false);">Show Full Session</button></td></tr>`;
+        } else {
+          tbody.innerHTML = `<tr><td colspan="10" class="empty-cell">No Nifty 50 stocks matched the current S/R zone &amp; range filters. Try widening Zone Range (±%) or adjusting Min/Max Prev Range %.</td></tr>`;
+        }
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(r => `
+        <tr class="clickable-row" data-symbol="${r.symbol}" style="cursor:pointer;">
+          <td>
+            <div class="sym">${r.symbol}</div>
+            <div class="sec" title="${r.security}">${r.security}</div>
+          </td>
+          <td>
+            <div style="display:flex; align-items:center; gap:5px; flex-wrap:nowrap;">
+              ${signalBadge(r.signal)}
+              <span class="pill" style="font-size:0.70rem; padding:1px 6px; white-space:nowrap;">${r.setup_type}</span>
+            </div>
+            <div style="font-size:0.69rem; color:var(--text-muted); margin-top:2px;">${r.status} · ${fmtPrice(r.ref_level)}</div>
+          </td>
+          <td class="mono" style="white-space:nowrap;">
+            <div>H:${fmtPrice(r.prev_high)} L:${fmtPrice(r.prev_low)}</div>
+            <div style="color:var(--text-muted);">C:${fmtPrice(r.prev_close)}</div>
+          </td>
+          <td class="mono" style="white-space:nowrap;">
+            <div>${fmtPrice(r.prev_range)}</div>
+            <div style="color:var(--cyan); font-weight:600;">${r.prev_range_pct.toFixed(2)}%</div>
+          </td>
+          <td class="mono" style="white-space:nowrap;">
+            <div>L:${fmtPrice(r.today_low)} H:${fmtPrice(r.today_high)}</div>
+            <div style="font-weight:700;">LTP: ${fmtPrice(r.ltp)}</div>
+          </td>
+          <td class="mono" style="white-space:nowrap;">
+            <div style="font-weight:700;">${fmtPrice(r.entry_price)}</div>
+            <div style="font-size:0.70rem; color:${(r.entry_distance_pct ?? 0) <= 0.35 ? "var(--green)" : "var(--cyan)"};">Dist: ${(r.entry_distance_pct ?? 0).toFixed(2)}%</div>
+          </td>
+          <td class="mono" style="color:var(--green); font-weight:700; white-space:nowrap;">
+            <div>${fmtPrice(r.target_price)}</div>
+            <div style="font-size:0.70rem;">+${r.target_pct.toFixed(2)}%</div>
+          </td>
+          <td class="mono" style="color:var(--red); font-weight:700; white-space:nowrap;">
+            <div>${fmtPrice(r.stop_loss)}</div>
+            <div style="font-size:0.70rem;">-${r.sl_pct.toFixed(2)}%</div>
+          </td>
+          <td class="mono" style="font-weight:700; white-space:nowrap;">1 : ${r.risk_reward.toFixed(2)}</td>
+          <td>
+            <div style="font-weight:700;">Score: ${r.score}/100</div>
+            <div style="font-size:0.70rem; color:var(--text-muted); white-space:normal; word-break:break-word; min-width:180px;">${r.reasons.join(" · ")}</div>
+          </td>
+        </tr>
+      `).join("");
+
+      tbody.querySelectorAll("tr.clickable-row").forEach(tr => {
+        tr.addEventListener("click", () => {
+          const sym = tr.getAttribute("data-symbol");
+          const row = filtered.find(x => x.symbol === sym);
+          if (row) openStockChart(row);
+        });
+      });
+    }
+
+    async function loadScreener(forceRefresh = false) {
+      const btn = document.getElementById("scanBtn");
+      btn.disabled = true;
+      btn.textContent = forceRefresh ? "Fetching..." : "Screening...";
+      document.getElementById("screenerBody").innerHTML = `<tr><td colspan="10" class="empty-cell">${forceRefresh ? "Fetching live Nifty 50 prices from NSE/Yahoo..." : "Loading Nifty 50 screener..."}</td></tr>`;
+
+      const params = new URLSearchParams({
+        setup_mode: document.getElementById("setupMode").value,
+        direction: document.getElementById("directionFilter").value,
+        level_filter: document.getElementById("levelFilter").value,
+        zone_tol_pct: document.getElementById("zoneTol").value,
+        min_range_pct: document.getElementById("minRangePct").value,
+        max_range_pct: document.getElementById("maxRangePct").value,
+        sl_buffer_pct: document.getElementById("slBuffer").value,
+        target_mode: document.getElementById("targetMode").value,
+        rr_mult: document.getElementById("rrMult").value,
+        near_entry_pct: document.getElementById("nearEntryPct").value,
+        entry_window: document.getElementById("entryWindow").value,
+        vwap_ema_filter: document.getElementById("vwapEmaFilter").value,
+        daily_trend_filter: document.getElementById("dailyTrendFilter").value,
+        sector_filter: document.getElementById("sectorFilter").value,
+        sector_align: document.getElementById("sectorAlignFilter").value,
+        price_action: document.getElementById("priceActionFilter").value,
+        use_intraday: "true",
+        force_refresh: forceRefresh ? "true" : "false",
+      });
+
+      try {
+        const res = await fetch(`/api/nifty50/screener?${params.toString()}`);
+        const data = await res.json();
+        lastRows = data.suggestions || [];
+
+        document.getElementById("universeCount").textContent = `${data.loaded_tickers || 0}/${data.universe_count || 50}`;
+        document.getElementById("asOfDate").textContent = data.as_of_date || "—";
+
+        const buys = lastRows.filter(r => r.signal === "BUY").length;
+        const sells = lastRows.filter(r => r.signal === "SELL").length;
+        const avgRng = lastRows.length
+          ? (lastRows.reduce((acc, r) => acc + r.prev_range_pct, 0) / lastRows.length).toFixed(2) + "%"
+          : "—";
+
+        document.getElementById("kpiScreened").textContent = data.loaded_tickers || 0;
+        document.getElementById("kpiTotal").textContent = lastRows.length;
+        document.getElementById("kpiBuy").textContent = buys;
+        document.getElementById("kpiSell").textContent = sells;
+        document.getElementById("kpiAvgRange").textContent = avgRng;
+        const nowStr = new Date().toLocaleTimeString("en-IN", { hour12: false });
+        const fetchedStr = data.fetched_at || nowStr;
+        const nearPct = Number(document.getElementById("nearEntryPct").value);
+        const sortLabel = nearPct > 0
+          ? `Active near-entry trades (≤ ${nearPct.toFixed(2)}% from level) · Sorted by Score & R:R`
+          : `All setups · Sorted by Score & R:R`;
+        document.getElementById("tableSub").textContent = `Session: ${data.as_of_date || "—"} · ${data.intraday_tickers || 0} stocks with 5m bars · Data fetched: ${fetchedStr} · ${sortLabel}`;
+        secondsRemaining = typeof data.cache_remaining_seconds === "number" && data.cache_remaining_seconds > 0
+          ? data.cache_remaining_seconds
+          : AUTO_REFRESH_SECONDS;
+        updateAutoRefreshUI();
+
+        renderRows(lastRows);
+      } catch (err) {
+        document.getElementById("screenerBody").innerHTML = `<tr><td colspan="10" class="empty-cell">Error loading screener: ${err.message}</td></tr>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Screen Nifty 50";
+      }
+    }
+
+    document.getElementById("scanBtn").addEventListener("click", () => loadScreener(true));
+    document.getElementById("searchInput").addEventListener("input", () => renderRows(lastRows));
+    ["setupMode", "directionFilter", "levelFilter", "zoneTol", "minRangePct", "maxRangePct", "slBuffer", "targetMode", "rrMult", "nearEntryPct", "entryWindow", "vwapEmaFilter", "dailyTrendFilter", "priceActionFilter", "sectorFilter", "sectorAlignFilter"].forEach(id => {
+      document.getElementById(id).addEventListener("change", () => loadScreener(false));
+    });
+
+    document.getElementById("refreshDataBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("refreshDataBtn");
+      btn.disabled = true;
+      btn.textContent = "Refreshing...";
+      try {
+        await fetch("/api/nifty50/cache/refresh", { method: "POST" });
+        await loadScreener(true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "↻ Refresh Data";
+      }
+    });
+
+    document.getElementById("exportCsvBtn").addEventListener("click", () => {
+      if (!lastRows.length) return;
+      const headers = ["Symbol", "Company", "Signal", "Setup", "Status", "Ref Level", "Prev High", "Prev Low", "Prev Close", "Prev Range %", "Today Low", "Today High", "LTP", "Entry", "Dist to Entry %", "Target Exit", "SL Exit", "Target %", "SL %", "R:R", "Score"];
+      const rows = lastRows.map(r => [r.symbol, r.security, r.signal, r.setup_type, r.status, r.ref_level, r.prev_high, r.prev_low, r.prev_close, r.prev_range_pct, r.today_low, r.today_high, r.ltp, r.entry_price, r.entry_distance_pct, r.target_price, r.stop_loss, r.target_pct, r.sl_pct, r.risk_reward, r.score]);
+      downloadCSV(`nifty50_sr_screener_${document.getElementById("asOfDate").textContent || "latest"}.csv`, headers, rows);
+    });
+
+    async function loadTelegramConfig() {
+      try {
+        const res = await fetch("/api/telegram/config");
+        const cfg = await res.json();
+        document.getElementById("tgBotToken").value = cfg.bot_token_masked || "";
+        document.getElementById("tgChatId").value = cfg.chat_id || "";
+        document.getElementById("tgNotifyMode").value = cfg.notify_mode || "ALL";
+        document.getElementById("tgEnabled").checked = Boolean(cfg.enabled);
+        const pill = document.getElementById("tgStatusPill");
+        pill.textContent = cfg.enabled && cfg.has_token ? "ON" : "OFF";
+        pill.style.color = cfg.enabled && cfg.has_token ? "var(--green)" : "var(--text-muted)";
+      } catch (e) {}
+    }
+
+    document.getElementById("telegramBtn").addEventListener("click", () => {
+      document.getElementById("tgFeedback").textContent = "";
+      document.getElementById("tgModal").style.display = "grid";
+      loadTelegramConfig();
+    });
+    document.getElementById("tgCloseBtn").addEventListener("click", () => {
+      document.getElementById("tgModal").style.display = "none";
+    });
+    document.getElementById("tgSaveBtn").addEventListener("click", async () => {
+      const fb = document.getElementById("tgFeedback");
+      fb.style.color = "var(--text-muted)";
+      fb.textContent = "Saving...";
+      const res = await fetch("/api/telegram/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bot_token: document.getElementById("tgBotToken").value,
+          chat_id: document.getElementById("tgChatId").value,
+          notify_mode: document.getElementById("tgNotifyMode").value,
+          enabled: document.getElementById("tgEnabled").checked,
+        }),
+      });
+      const data = await res.json();
+      fb.style.color = "var(--green)";
+      fb.textContent = "✓ Telegram settings saved.";
+      await loadTelegramConfig();
+    });
+    document.getElementById("tgTestBtn").addEventListener("click", async () => {
+      const fb = document.getElementById("tgFeedback");
+      fb.style.color = "var(--text-muted)";
+      fb.textContent = "Sending test message...";
+      const res = await fetch("/api/telegram/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bot_token: document.getElementById("tgBotToken").value,
+          chat_id: document.getElementById("tgChatId").value,
+        }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        fb.style.color = "var(--green)";
+        fb.textContent = "✓ Test message sent to Telegram!";
+      } else {
+        fb.style.color = "var(--red)";
+        fb.textContent = `✕ Failed: ${data.error || "Check Bot Token & Chat ID"}`;
+      }
+    });
+
+    document.getElementById("fullScreenTableBtn").addEventListener("click", () => {
+      const isFs = document.body.classList.toggle("table-fullscreen");
+      document.getElementById("fullScreenTableBtn").textContent = isFs ? "✕ Exit Full Screen" : "⛶ Full Screen Table";
+    });
+
+    async function loadSectors(forceRefresh = false) {
+      try {
+        const res = await fetch(`/api/nifty50/sectors?force_refresh=${forceRefresh ? "true" : "false"}`);
+        const data = await res.json();
+        const strip = document.getElementById("sectorStrip");
+        const curSec = document.getElementById("sectorFilter").value;
+        const items = data.sectors || [];
+        if (!items.length) return;
+        strip.innerHTML = `<span style="color:var(--text-muted); font-weight:600;">Indices &amp; Sectors:</span>` + items.map(s => {
+          const isUp = s.change_pct >= 0;
+          const col = isUp ? "var(--green)" : "var(--red)";
+          const bg = isUp ? "rgba(16,185,129,0.12)" : "rgba(239,68,68,0.12)";
+          const isAct = s.key !== "NIFTY50" && curSec === s.key;
+          const border = isAct ? "var(--accent)" : (isUp ? "rgba(16,185,129,0.35)" : "rgba(239,68,68,0.35)");
+          const clickAttr = s.key === "NIFTY50" ? "" : `onclick="toggleSectorPill('${s.key}')" style="cursor:pointer; padding:2px 8px; border-radius:999px; border:1px solid ${border}; background:${bg}; font-size:0.72rem; font-weight:600;"`;
+          const sty = s.key === "NIFTY50" ? `style="padding:2px 9px; border-radius:999px; border:1px solid ${border}; background:${bg}; font-size:0.73rem; font-weight:700;"` : clickAttr;
+          return `<span ${sty}>${s.label} <span class="mono" style="color:${col};">${s.change_pct >= 0 ? "+" : ""}${s.change_pct.toFixed(2)}%</span></span>`;
+        }).join("");
+      } catch (e) {}
+    }
+
+    function toggleSectorPill(key) {
+      const sel = document.getElementById("sectorFilter");
+      sel.value = sel.value === key ? "ALL" : key;
+      loadSectors(false);
+      loadScreener(false);
+    }
+
+    loadSectors(false);
+    loadScreener(false);
+    loadTelegramConfig();
+  </script>
+  <script src="/static/chart.js?v=13"></script>
+</body>
+</html>
