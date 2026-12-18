@@ -739,6 +739,9 @@ def _simulate_5m_sr_trade(
     entry_window: str = "BEFORE_12",
     vwap_ema_filter: bool = True,
     price_action: bool = True,
+    double_pattern: bool = False,
+    extra_highs: Optional[List[float]] = None,
+    extra_lows: Optional[List[float]] = None,
 ) -> Optional[Dict]:
     """
     Chronologically replay 5m bars for a historical day:
@@ -758,11 +761,23 @@ def _simulate_5m_sr_trade(
 
     entry_idx: Optional[int] = None
     trade_meta: Optional[Dict] = None
+    first_sup_touches: Dict[float, int] = {}
+    first_res_touches: Dict[float, int] = {}
+    sup_candidates: List[Tuple[str, float]] = [("Prev Low", prev_low)] + [
+        ("Swing Low", float(v))
+        for v in (extra_lows or [])
+        if float(v) <= prev_low and abs(float(v) - prev_low) / prev_low > 0.0025
+    ]
+    res_candidates: List[Tuple[str, float]] = [("Prev High", prev_high)] + [
+        ("Swing High", float(v))
+        for v in (extra_highs or [])
+        if float(v) >= prev_high and abs(float(v) - prev_high) / prev_high > 0.0025
+    ]
 
     for idx in range(len(bars) - 1):
         ts = bars.index[idx]
         hm = ts.strftime("%H:%M")
-        if hm < start_hm:
+        if not double_pattern and hm < start_hm:
             continue
         if hm > end_hm:
             break
@@ -875,7 +890,64 @@ def _simulate_5m_sr_trade(
             else:
                 bullish_confirm = (b_close >= b_open) or ((b_close - b_low) / bar_range >= 0.45)
 
-            if (supp_low or supp_close) and bullish_confirm:
+            if double_pattern and use_hl:
+                matched_sup = None
+                prev_rng_hl = max(prev_high - prev_low, 1e-6)
+                close_pos_in_prev = (prev_close - prev_low) / prev_rng_hl
+                for lbl, lvl in sup_candidates:
+                    fa = (
+                        day_open_5m >= lvl
+                        and b_open >= lvl * (1.0 - tol * 0.20)
+                        and prior_min_low_5m >= lvl * 0.9995
+                        and close_pos_in_prev >= 0.15
+                    )
+                    if not (fa and lvl * (1.0 - tol) <= b_low <= lvl * (1.0 + tol) and b_close >= lvl * (1.0 - tol * 0.25)):
+                        continue
+                    if lvl not in first_sup_touches:
+                        first_sup_touches[lvl] = idx
+                        continue
+                    f_idx = first_sup_touches[lvl]
+                    mid_high = float(bars["High"].iloc[f_idx:idx].max())
+                    if (
+                        hm >= start_hm
+                        and (idx - f_idx) >= 3
+                        and (mid_high - lvl) / lvl >= 0.0020
+                        and abs(b_close - lvl) / lvl <= tol
+                        and bullish_confirm
+                    ):
+                        matched_sup = (lbl, lvl)
+                        break
+                if matched_sup is not None:
+                    lbl, ref_level = matched_sup
+                    setup_type = f"Double Bottom Support @ {lbl}"
+                    levels = _compute_trade_levels(
+                        signal="BUY",
+                        entry_price=b_close,
+                        ref_level=ref_level,
+                        prev_high=prev_high,
+                        prev_low=prev_low,
+                        sl_buffer_pct=sl_buffer_pct,
+                        target_mode=target_mode,
+                        rr_mult=rr_mult,
+                    )
+                    if levels is not None:
+                        entry, target, sl, target_pct, sl_pct, rr = levels
+                        entry_idx = idx
+                        trade_meta = {
+                            "signal": "BUY",
+                            "setup_type": setup_type,
+                            "ref_level": round_tick(ref_level),
+                            "entry_time": ts.strftime("%H:%M"),
+                            "entry_price": entry,
+                            "target_price": target,
+                            "stop_loss": sl,
+                            "target_pct": target_pct,
+                            "sl_pct": sl_pct,
+                            "risk_reward": rr,
+                        }
+                        break
+
+            if not double_pattern and (supp_low or supp_close) and bullish_confirm:
                 if supp_low and supp_close:
                     setup_type = "Support @ Prev Low & Close"
                     ref_level = min(prev_low, prev_close)
@@ -951,7 +1023,64 @@ def _simulate_5m_sr_trade(
             else:
                 bearish_confirm = (b_close <= b_open) or ((b_high - b_close) / bar_range >= 0.45)
 
-            if (res_high or res_close) and bearish_confirm:
+            if double_pattern and use_hl:
+                matched_res = None
+                prev_rng_hl = max(prev_high - prev_low, 1e-6)
+                close_from_top_in_prev = (prev_high - prev_close) / prev_rng_hl
+                for lbl, lvl in res_candidates:
+                    fb = (
+                        day_open_5m <= lvl
+                        and b_open <= lvl * (1.0 + tol * 0.20)
+                        and prior_max_high_5m <= lvl * 1.0005
+                        and close_from_top_in_prev >= 0.15
+                    )
+                    if not (fb and lvl * (1.0 - tol) <= b_high <= lvl * (1.0 + tol) and b_close <= lvl * (1.0 + tol * 0.25)):
+                        continue
+                    if lvl not in first_res_touches:
+                        first_res_touches[lvl] = idx
+                        continue
+                    f_idx = first_res_touches[lvl]
+                    mid_low = float(bars["Low"].iloc[f_idx:idx].min())
+                    if (
+                        hm >= start_hm
+                        and (idx - f_idx) >= 3
+                        and (lvl - mid_low) / lvl >= 0.0020
+                        and abs(b_close - lvl) / lvl <= tol
+                        and bearish_confirm
+                    ):
+                        matched_res = (lbl, lvl)
+                        break
+                if matched_res is not None:
+                    lbl, ref_level = matched_res
+                    setup_type = f"Reverse Resistance (Double Top) @ {lbl}"
+                    levels = _compute_trade_levels(
+                        signal="SELL",
+                        entry_price=b_close,
+                        ref_level=ref_level,
+                        prev_high=prev_high,
+                        prev_low=prev_low,
+                        sl_buffer_pct=sl_buffer_pct,
+                        target_mode=target_mode,
+                        rr_mult=rr_mult,
+                    )
+                    if levels is not None:
+                        entry, target, sl, target_pct, sl_pct, rr = levels
+                        entry_idx = idx
+                        trade_meta = {
+                            "signal": "SELL",
+                            "setup_type": setup_type,
+                            "ref_level": round_tick(ref_level),
+                            "entry_time": ts.strftime("%H:%M"),
+                            "entry_price": entry,
+                            "target_price": target,
+                            "stop_loss": sl,
+                            "target_pct": target_pct,
+                            "sl_pct": sl_pct,
+                            "risk_reward": rr,
+                        }
+                        break
+
+            if not double_pattern and (res_high or res_close) and bearish_confirm:
                 if res_high and res_close:
                     setup_type = "Resistance @ Prev High & Close"
                     ref_level = max(prev_high, prev_close)
@@ -1067,6 +1196,7 @@ def run_sr_backtest_for_date(
     sector_filter: str = "ALL",
     sector_align: bool = False,
     price_action: bool = True,
+    double_pattern: bool = False,
 ) -> Dict:
     """Run a zero-lookahead Nifty 50 Previous-Day S/R intraday backtest for `target_date_str`."""
     try:
@@ -1155,6 +1285,7 @@ def run_sr_backtest_for_date(
                 entry_window=entry_window,
                 vwap_ema_filter=vwap_ema_filter,
                 price_action=price_action,
+                double_pattern=double_pattern,
             )
             if sim is None:
                 continue
@@ -1333,6 +1464,7 @@ def run_sr_backtest_range(
     sector_filter: str = "ALL",
     sector_align: bool = False,
     price_action: bool = True,
+    double_pattern: bool = False,
 ) -> Dict:
     """Run Nifty 50 S/R backtest across all trading dates in [start_date_str, end_date_str]."""
     if start_date_str > end_date_str:
@@ -1373,6 +1505,7 @@ def run_sr_backtest_range(
             sector_filter=sector_filter,
             sector_align=sector_align,
             price_action=price_action,
+            double_pattern=double_pattern,
         )
         if not rep.get("valid_trading_day"):
             continue

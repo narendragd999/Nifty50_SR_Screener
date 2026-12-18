@@ -107,6 +107,11 @@ def serve_near_sr_page():
     return FileResponse(str(STATIC_DIR / "near_sr.html"))
 
 
+@app.get("/indices")
+def serve_indices_page():
+    return FileResponse(str(STATIC_DIR / "indices.html"))
+
+
 @app.get("/api/universe")
 def api_universe():
     universe = _get_universe()
@@ -313,12 +318,18 @@ def api_nifty50_chart(
     days: int = Query(3, ge=1, le=999),
     tf: str = Query("5m", pattern="^(5m|15m|1d|1mo)$"),
     date: Optional[str] = Query(None, description="Optional end trading date YYYY-MM-DD"),
+    live: bool = Query(False, description="Refresh latest intraday bars live"),
 ):
     import time
     import yfinance as yf
 
     sym = symbol.strip().upper()
-    is_watchlist_idx = sym in _WATCHLIST_YF_MAP
+    is_watchlist_idx = (
+        sym in _WATCHLIST_YF_MAP
+        or sym.startswith("^")
+        or "." in sym
+        or "=" in sym
+    )
     yf_ticker = _WATCHLIST_YF_MAP.get(
         sym,
         sym if (sym.startswith("^") or "." in sym or "=" in sym) else f"{sym}.NS",
@@ -378,8 +389,26 @@ def api_nifty50_chart(
     df = None
     now = time.time()
     cached_entry = _CHART_60D_CACHE.get(sym)
-    if cached_entry and (now - cached_entry[0]) < 300:
+    ttl = 10 if live else 300
+    if cached_entry and (now - cached_entry[0]) < ttl:
         df = cached_entry[1]
+    elif live and cached_entry and cached_entry[1] is not None and not cached_entry[1].empty:
+        # Fast incremental 1d 5m merge onto cached 60d dataframe
+        try:
+            fresh = yf.download(tickers=yf_ticker, period="1d", interval="5m", auto_adjust=True, progress=False)
+            if fresh is not None and not fresh.empty:
+                if isinstance(fresh.columns, pd.MultiIndex):
+                    fresh.columns = fresh.columns.get_level_values(0)
+                if getattr(fresh.index, "tz", None) is not None:
+                    fresh.index = fresh.index.tz_convert("Asia/Kolkata").tz_localize(None)
+                fresh = fresh[["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"])
+                if not fresh.empty:
+                    merged = pd.concat([cached_entry[1], fresh])
+                    merged = merged[~merged.index.duplicated(keep="last")].sort_index()
+                    df = merged
+                    _CHART_60D_CACHE[sym] = (now, df)
+        except Exception:
+            df = cached_entry[1]
 
     if df is None:
         if days <= 5 and not date and not is_watchlist_idx:
@@ -679,11 +708,29 @@ def api_nifty50_near_sr(
 
 
 @app.get("/api/nifty50/watchlist-indices")
-def api_nifty50_watchlist_indices(force_refresh: bool = Query(False)):
+def api_nifty50_watchlist_indices(
+    symbols: Optional[str] = Query(None, description="Optional comma-separated extra symbols/tickers"),
+    force_refresh: bool = Query(False),
+):
     import yfinance as yf
     from engine.nifty50_sr import round_tick
 
-    tickers = [w["yf_ticker"] for w in _WATCHLIST_INDICES]
+    entries = list(_WATCHLIST_INDICES)
+    known = {w["symbol"] for w in entries}
+    known_yf = {w["yf_ticker"] for w in entries}
+    if symbols:
+        for raw_s in symbols.split(","):
+            s = raw_s.strip().upper()
+            if not s or s in known or s in known_yf:
+                continue
+            yt = _WATCHLIST_YF_MAP.get(
+                s,
+                s if (s.startswith("^") or "." in s or "=" in s) else f"{s}.NS",
+            )
+            entries.append({"symbol": s, "name": s.lstrip("^"), "yf_ticker": yt})
+            known.add(s)
+
+    tickers = [w["yf_ticker"] for w in entries]
     raw = yf.download(
         tickers=tickers,
         period="5d",
@@ -694,7 +741,7 @@ def api_nifty50_watchlist_indices(force_refresh: bool = Query(False)):
         progress=False,
     )
     items = []
-    for w in _WATCHLIST_INDICES:
+    for w in entries:
         sym = w["symbol"]
         yt = w["yf_ticker"]
         try:
@@ -937,10 +984,26 @@ def api_nifty50_tradelog_generate(payload: Optional[Dict] = Body(default=None)):
     req_date = (payload or {}).get("date") if isinstance(payload, dict) else None
     req_start = (payload or {}).get("start_date") if isinstance(payload, dict) else None
     req_end = (payload or {}).get("end_date") if isinstance(payload, dict) else None
-    vwap_ema_filter = bool((payload or {}).get("vwap_ema_filter", False)) if isinstance(payload, dict) else False
-    daily_trend_filter = bool((payload or {}).get("daily_trend_filter", True)) if isinstance(payload, dict) else True
-    sector_align = bool((payload or {}).get("sector_align", False)) if isinstance(payload, dict) else False
-    price_action = bool((payload or {}).get("price_action", True)) if isinstance(payload, dict) else True
+
+    # Tight-range Double-Bottom Support (Top->Bottom @ Prev Low) & Reverse Resistance (Bottom->Up @ Prev High)
+    raw_kwargs = dict(
+        zone_tol_pct=0.25,
+        min_range_pct=0.0,
+        max_range_pct=20.0,
+        level_filter="HL_ONLY",
+        direction="ALL",
+        sl_buffer_pct=0.40,
+        target_mode="fixed_05",
+        rr_mult=1.5,
+        setup_mode="SR_ONLY",
+        entry_window="AFTER_10_1300",
+        vwap_ema_filter=False,
+        daily_trend_filter=False,
+        sector_filter="ALL",
+        sector_align=False,
+        price_action=True,
+        double_pattern=True,
+    )
 
     if req_start and req_end:
         report = run_sr_backtest_range(
@@ -948,21 +1011,7 @@ def api_nifty50_tradelog_generate(payload: Optional[Dict] = Body(default=None)):
             end_date_str=req_end,
             universe=universe,
             daily_map=daily_map,
-            zone_tol_pct=0.20,
-            min_range_pct=0.75,
-            max_range_pct=6.0,
-            level_filter="HL_ONLY",
-            direction="ALL",
-            sl_buffer_pct=0.40,
-            target_mode="fixed_05",
-            rr_mult=1.5,
-            setup_mode="SR_ONLY",
-            entry_window="AFTER_10_1300",
-            vwap_ema_filter=vwap_ema_filter,
-            daily_trend_filter=daily_trend_filter,
-            sector_filter="ALL",
-            sector_align=sector_align,
-            price_action=price_action,
+            **raw_kwargs,
         )
         rows = report.get("results", [])
         enriched = []
@@ -974,7 +1023,7 @@ def api_nifty50_tradelog_generate(payload: Optional[Dict] = Body(default=None)):
             if not item.get("reasons"):
                 item["reasons"] = [
                     f"{r.get('setup_type', 'S/R')} @ {r.get('entry_time', '')} (Ref {r.get('ref_level', '')})",
-                    f"0.50% Target/SL (1:1) · {r.get('resolution', '')}",
+                    f"Near S/R Raw · 0.50% Target/SL (1:1) · {r.get('resolution', '')}",
                 ]
             enriched.append(item)
 
@@ -996,21 +1045,7 @@ def api_nifty50_tradelog_generate(payload: Optional[Dict] = Body(default=None)):
         target_date_str=target_date,
         universe=universe,
         daily_map=daily_map,
-        zone_tol_pct=0.20,
-        min_range_pct=0.75,
-        max_range_pct=6.0,
-        level_filter="HL_ONLY",
-        direction="ALL",
-        sl_buffer_pct=0.40,
-        target_mode="fixed_05",
-        rr_mult=1.5,
-        setup_mode="SR_ONLY",
-        entry_window="AFTER_10_1300",
-        vwap_ema_filter=vwap_ema_filter,
-        daily_trend_filter=daily_trend_filter,
-        sector_filter="ALL",
-        sector_align=sector_align,
-        price_action=price_action,
+        **raw_kwargs,
     )
     rows = report.get("results", []) if report.get("valid_trading_day") else []
     enriched = []

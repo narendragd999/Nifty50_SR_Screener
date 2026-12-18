@@ -117,7 +117,7 @@
   function mountInteractiveChart(cardEl, row, cdata, opts = {}) {
     ensureMultiChartStyles();
     const sym = row.symbol;
-    const rawCandles = (cdata && cdata.candles) || [];
+    let rawCandles = (cdata && cdata.candles) || [];
     let activeInterval = opts.tf || "5m";
     let candles = aggregateCandles(rawCandles, activeInterval);
     let chartStyle = "candles";
@@ -207,9 +207,13 @@
       } catch (e) {}
     }
 
-    function removeSavedDrawings(btnEl) {
+    function removeSavedDrawings(btnEl, includeOverlays = false) {
       drawings = [];
       draftDrawing = null;
+      if (includeOverlays) {
+        timeHLines = [];
+        psychLines = [];
+      }
       try {
         localStorage.removeItem(`n50_drawings_${sym}`);
       } catch (e) {}
@@ -230,6 +234,23 @@
     let activeTool = "crosshair";
     let drawings = loadSavedDrawings();
     let draftDrawing = null;
+    let timeHLines = []; // [{ price, label, color }]
+    let psychLines = []; // [{ price, label, major }]
+
+    function getPsychStep(refPrice) {
+      if (sym === "SENSEX" || sym === "^BSESN" || sym === "NIFTYBANK" || sym === "^NSEBANK" || sym === "NIFTYNEXT50" || sym === "^NSMIDCP") return 500;
+      if (sym === "NIFTYFINSERVICE" || sym === "NIFTY_FIN_SERVICE.NS") return 200;
+      if (sym === "NIFTY50" || sym === "^NSEI" || sym === "NIFTYMIDSELECT" || sym === "NIFTY_MID_SELECT.NS") return 100;
+      if (sym === "CRUDEOIL" || sym === "CL=F" || sym === "BZ=F") return 1;
+      if (sym === "USDINR" || sym === "INR=X") return 0.25;
+      if (refPrice >= 30000) return 500;
+      if (refPrice >= 10000) return 100;
+      if (refPrice >= 2000) return 50;
+      if (refPrice >= 500) return 25;
+      if (refPrice >= 100) return 10;
+      if (refPrice >= 20) return 2;
+      return 0.5;
+    }
     let dragMode = null;
     let dragStartX = 0, dragStartY = 0, dragStartVS = 0, dragStartYP = 0, dragStartYScale = 1, dragStartSpan = 10;
 
@@ -238,8 +259,8 @@
         <div style="display:flex; align-items:center; gap:6px; min-width:0;">
           <span class="muted mono" style="font-size:0.74rem;">#${opts.rank || 1}</span>
           <strong style="font-size:0.94rem;">${sym}</strong>
-          <span class="badge ${row._side === "GAINER" ? "buy" : "sell"}" style="font-size:0.68rem; padding:1px 6px;">${opts.fmtPct ? opts.fmtPct(row.change_pct) : row.change_pct + "%"}</span>
-          <span class="mono" style="font-size:0.78rem;"><strong>${opts.fmtPrice ? opts.fmtPrice(row.price) : row.price}</strong></span>
+          <span class="badge mc-chg-badge ${row._side === "GAINER" ? "buy" : "sell"}" style="font-size:0.68rem; padding:1px 6px;">${opts.fmtPct ? opts.fmtPct(row.change_pct) : row.change_pct + "%"}</span>
+          <span class="mono" style="font-size:0.78rem;"><strong class="mc-price-lbl">${opts.fmtPrice ? opts.fmtPrice(row.price) : row.price}</strong></span>
         </div>
         <div style="display:flex; align-items:center; gap:4px;">
           <button type="button" class="btn btn-secondary mc-tf-btn ${activeInterval === "5m" ? "btn-primary" : ""}" data-tf="5m" style="padding:2px 6px; font-size:0.69rem;">5m</button>
@@ -501,6 +522,36 @@
         });
       }
 
+      // Psychological Round-Number Levels
+      if (psychLines.length) {
+        psychLines.forEach((pl) => {
+          if (pl.price < bounds.yMin || pl.price > bounds.yMax) return;
+          const py = yOf(pl.price);
+          const col = pl.major ? "#f59e0b" : "#a78bfa";
+          ctx.save();
+          ctx.strokeStyle = pl.major ? "rgba(245, 158, 11, 0.72)" : "rgba(167, 139, 250, 0.45)";
+          ctx.lineWidth = pl.major ? 1.3 : 1.0;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath(); ctx.moveTo(layout.padL, py); ctx.lineTo(w - layout.padR, py); ctx.stroke();
+          ctx.restore();
+          drawTag(ctx, w - layout.padR, py, pl.label, col);
+        });
+      }
+
+      // Time-Candle Horizontal Lines
+      if (timeHLines.length) {
+        timeHLines.forEach((tl) => {
+          if (tl.price < bounds.yMin || tl.price > bounds.yMax) return;
+          const py = yOf(tl.price);
+          ctx.save();
+          ctx.strokeStyle = tl.color || "#38bdf8";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(layout.padL, py); ctx.lineTo(w - layout.padR, py); ctx.stroke();
+          ctx.restore();
+          drawTag(ctx, w - layout.padR, py, tl.label, tl.color || "#38bdf8");
+        });
+      }
+
       // Candles / Line
       const step = layout.plotW / Math.max(viewCount, 1);
       const bodyW = Math.max(1.4, Math.min(8, step * 0.68));
@@ -582,8 +633,8 @@
           ctx.restore();
           if (hoverYPrice !== null) drawTag(ctx, w - layout.padR, hy, hoverYPrice.toFixed(1), "#475569");
 
-          // Bottom X-axis candle closing time pill
-          const timeLbl = `${hc.day_label || hc.date} · Close ${closeHm || hc.hm || ""}`.trim();
+          // Bottom X-axis candle time pill (Zerodha Kite convention: 09:15 .. 15:25)
+          const timeLbl = `${hc.day_label || hc.date} · ${hc.hm || closeHm || ""}`.trim();
           ctx.save();
           ctx.font = "bold 9.5px monospace";
           const tw = ctx.measureText(timeLbl).width + 10;
@@ -596,7 +647,7 @@
           ctx.fillText(timeLbl, tx + 5, h - layout.padB + 9.5);
           ctx.restore();
         }
-        hudEl.textContent = `${hc.day_label || hc.date} ${hc.hm || ""}${closeHm ? "→" + closeHm + " (Close " + closeHm + ")" : ""} · O:${hc.open.toFixed(1)} H:${hc.high.toFixed(1)} L:${hc.low.toFixed(1)} C:${hc.close.toFixed(1)}`;
+        hudEl.textContent = `${hc.day_label || hc.date} ${hc.hm || ""} · O:${hc.open.toFixed(1)} H:${hc.high.toFixed(1)} L:${hc.low.toFixed(1)} C:${hc.close.toFixed(1)}`;
       }
     }
 
@@ -649,7 +700,7 @@
       const c = viewStart + viewCount / 2; viewCount = Math.min(candles.length, viewCount * 1.33); viewStart = c - viewCount / 2; draw();
     });
     cardEl.querySelector(".mc-save-btn").addEventListener("click", (e) => saveCurrentDrawings(e.currentTarget));
-    cardEl.querySelector(".mc-del-btn").addEventListener("click", (e) => removeSavedDrawings(e.currentTarget));
+    cardEl.querySelector(".mc-del-btn").addEventListener("click", (e) => removeSavedDrawings(e.currentTarget, true));
     cardEl.querySelector(".mc-auto-btn").addEventListener("click", resetView);
     cardEl.querySelector(".mc-exp-btn").addEventListener("click", () => {
       if (opts.onExpand) opts.onExpand();
@@ -763,7 +814,7 @@
       undo: () => { drawings.pop(); draftDrawing = null; draw(); },
       clear: () => { drawings = []; draftDrawing = null; draw(); },
       save: () => saveCurrentDrawings(cardEl.querySelector(".mc-save-btn")),
-      removeSaved: () => removeSavedDrawings(cardEl.querySelector(".mc-del-btn")),
+      removeSaved: () => removeSavedDrawings(cardEl.querySelector(".mc-del-btn"), true),
       resetView,
       setIndicator: (k, val) => {
         cfg[k] = !!val;
@@ -783,6 +834,83 @@
         if (sel) sel.value = st;
         draw();
       },
+      setTimeHLine: (targetCloseHm, field = "close", targetDate = "") => {
+        if (!candles.length) return;
+        const useDate = targetDate || candles[candles.length - 1].date;
+        const dayCandles = candles.filter(c => c.date === useDate);
+        const pool = dayCandles.length ? dayCandles : candles;
+        let match = pool.find(c => c.hm === targetCloseHm);
+        if (!match) match = pool.find(c => getCloseHm(c) === targetCloseHm);
+        if (!match) return;
+        const px = Number(match[field] ?? match.close);
+        if (!Number.isFinite(px)) return;
+        const fTag = field[0].toUpperCase();
+        const label = `${targetCloseHm} ${fTag}:${px >= 100 ? px.toFixed(1) : px.toFixed(2)}`;
+        if (!timeHLines.some(t => t.label === label)) {
+          timeHLines.push({ price: px, label, color: "#38bdf8" });
+        }
+        draw();
+      },
+      clearTimeHLines: () => {
+        timeHLines = [];
+        draw();
+      },
+      setPsychLevels: (enabled, customStep = null) => {
+        if (!enabled) {
+          psychLines = [];
+          draw();
+          return;
+        }
+        if (!candles.length) return;
+        const vs = Math.max(0, Math.floor(viewStart));
+        const ve = Math.min(candles.length - 1, Math.ceil(viewStart + viewCount - 1));
+        let lo = Infinity, hi = -Infinity;
+        for (let i = vs; i <= ve; i++) {
+          if (candles[i].low < lo) lo = candles[i].low;
+          if (candles[i].high > hi) hi = candles[i].high;
+        }
+        const mid = (lo + hi) / 2;
+        const step = customStep || getPsychStep(mid);
+        const startLvl = Math.floor((lo - step) / step) * step;
+        const endLvl = Math.ceil((hi + step) / step) * step;
+        const out = [];
+        const maxLines = 18;
+        for (let lvl = startLvl; lvl <= endLvl + step * 0.001 && out.length < maxLines; lvl += step) {
+          const rLvl = Number(lvl.toFixed(4));
+          const isMajor = step >= 100 ? (Math.round(rLvl) % (step * 2) === 0 || Math.round(rLvl) % 1000 === 0) : (Math.round(rLvl * 100) % Math.round(step * 400) === 0);
+          out.push({
+            price: rLvl,
+            major: isMajor,
+            label: step < 1 ? rLvl.toFixed(2) : String(Math.round(rLvl)),
+          });
+        }
+        psychLines = out;
+        draw();
+      },
+      updateData: (newCdata, newRow = null) => {
+        if (!newCdata || !newCdata.candles || !newCdata.candles.length) return;
+        const wasAtRightEdge = viewStart + viewCount >= candles.length - 2;
+        const prevLen = candles.length;
+        rawCandles = newCdata.candles;
+        if (newCdata.prev_high) cdata.prev_high = newCdata.prev_high;
+        if (newCdata.prev_low) cdata.prev_low = newCdata.prev_low;
+        candles = aggregateCandles(rawCandles, activeInterval);
+        if (wasAtRightEdge && candles.length >= prevLen) {
+          viewStart += (candles.length - prevLen);
+        }
+        if (newRow) {
+          const badge = cardEl.querySelector(".mc-chg-badge");
+          const pLbl = cardEl.querySelector(".mc-price-lbl");
+          if (badge) {
+            badge.className = `badge mc-chg-badge ${newRow.change_pct >= 0 ? "buy" : "sell"}`;
+            badge.textContent = opts.fmtPct ? opts.fmtPct(newRow.change_pct) : `${newRow.change_pct}%`;
+          }
+          if (pLbl) {
+            pLbl.textContent = opts.fmtPrice ? opts.fmtPrice(newRow.price) : newRow.price;
+          }
+        }
+        draw();
+      },
       cancelDraft: () => { if (draftDrawing) { draftDrawing = null; draw(); return true; } if (activeTool !== "crosshair") { setTool("crosshair"); return true; } return false; },
     };
 
@@ -793,12 +921,16 @@
 
   window.clearMultiChartInstances = () => { allInstances = []; activeInstance = null; };
   window.multiChartUniversal = {
+    getInstance: (sym) => allInstances.find(i => i.symbol === sym),
     setIndicator: (k, val) => allInstances.forEach(i => i.setIndicator(k, val)),
     setInterval: (tf) => allInstances.forEach(i => i.setInterval(tf)),
     setStyle: (st) => allInstances.forEach(i => i.setStyle(st)),
     resetAll: () => allInstances.forEach(i => i.resetView()),
     saveAll: () => allInstances.forEach(i => i.save()),
     removeAll: () => allInstances.forEach(i => i.removeSaved()),
+    setTimeHLineAll: (hm, field, targetDate) => allInstances.forEach(i => i.setTimeHLine(hm, field, targetDate)),
+    clearTimeHLineAll: () => allInstances.forEach(i => i.clearTimeHLines()),
+    setPsychLevelsAll: (enabled, step) => allInstances.forEach(i => i.setPsychLevels(enabled, step)),
   };
 
   // Global keyboard shortcuts for whichever multi-chart card is active (when modal is closed)

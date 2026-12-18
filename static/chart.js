@@ -672,10 +672,9 @@
         drawPriceTag(ctx, w - layout.padR, hy, hoverYPrice.toFixed(2), "#334155", "#f8fafc");
       }
 
-      // Bottom X-axis crosshair badge showing candle closing time (or date for 1D/1Mo)
+      // Bottom X-axis crosshair badge showing candle time (09:15 .. 15:25 like Zerodha Kite, or date for 1D/1Mo)
       const isHigherTf = activeInterval === "1d" || activeInterval === "1mo";
-      const closeHm = hc.close_hm || (hc.hm ? addMinutesToHm(hc.hm, activeInterval === "15m" ? 15 : 5) : "");
-      const closeTimeLabel = isHigherTf ? hc.time : `${hc.day_label} · Close ${closeHm}`;
+      const closeTimeLabel = isHigherTf ? hc.time : `${hc.day_label} · ${hc.hm || ""}`;
       ctx.font = "bold 10px monospace";
       const ctw = ctx.measureText(closeTimeLabel).width;
       const cbw = ctw + 12;

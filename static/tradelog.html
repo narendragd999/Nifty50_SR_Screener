@@ -44,6 +44,7 @@
       <a href="/backtest" class="nav-link">Historical Backtest</a>
       <a href="/tradelog" class="nav-link active">Trade Log</a>
       <a href="/movers" class="nav-link">Gainers &amp; Losers (5m)</a>
+      <a href="/indices" class="nav-link">Indices</a>
     </div>
     <div class="nav-meta">
       <span class="pill">Persistent SQLite Log</span>
@@ -54,7 +55,7 @@
     <div class="page-header">
       <div class="page-title">
         <h1>Trade Log &amp; Setup Outcome Tracker</h1>
-        <p>Automatically logs every screened Nifty 50 S/R setup (and saved backtest trades), tracks how many achieved target vs failed, and records complete entry/exit details.</p>
+        <p>Logs raw <strong>Near S/R (Prev High &amp; Prev Low)</strong> setups with no strategy filters, tracks Target vs SL outcomes, and records complete entry/exit details.</p>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
         <select id="generateModeSelect" title="Single Date or Date Duration" style="background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:5px 9px; font-size:0.78rem; font-family:inherit;">
@@ -72,22 +73,6 @@
           <button type="button" class="btn btn-secondary quick-dur-btn" data-days="10" style="padding:4px 8px; font-size:0.72rem;">10D</button>
           <button type="button" class="btn btn-secondary quick-dur-btn" data-days="20" style="padding:4px 8px; font-size:0.72rem;">20D</button>
         </span>
-        <select id="generateVwapEma" title="EMA 9 + VWAP Momentum Filter" style="background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:5px 9px; font-size:0.78rem; font-family:inherit;">
-          <option value="false" selected>Momentum: OFF (All S/R)</option>
-          <option value="true">Momentum: ON (EMA 9 + VWAP)</option>
-        </select>
-        <select id="generateDailyTrend" title="Daily EMA 20 Trend Filter" style="background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:5px 9px; font-size:0.78rem; font-family:inherit;">
-          <option value="true" selected>Trend: EMA20 + RSI 35–65</option>
-          <option value="false">Trend: OFF (All)</option>
-        </select>
-        <select id="generateSectorAlign" title="Sector Index Alignment Filter" style="background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:5px 9px; font-size:0.78rem; font-family:inherit;">
-          <option value="false" selected>Sector Align: OFF (68.9%)</option>
-          <option value="true">Sector Align: ON (77.8%)</option>
-        </select>
-        <select id="generatePriceAction" title="5m Candle Color + Close Price Action Filter" style="background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:5px 9px; font-size:0.78rem; font-family:inherit;">
-          <option value="true" selected>Price Action: ON (Strict Bar)</option>
-          <option value="false">Price Action: OFF (Wick Allowed)</option>
-        </select>
         <button class="btn btn-primary" id="generateTradesBtn">⚡ Generate Trades</button>
         <button class="btn btn-secondary" id="evaluateBtn">↻ Sync &amp; Evaluate Outcomes</button>
         <button class="btn btn-secondary" id="exportLogBtn">↓ Export CSV</button>
@@ -392,10 +377,6 @@
       btn.textContent = "Generating...";
       try {
         const mode = document.getElementById("generateModeSelect").value;
-        const vwapEma = document.getElementById("generateVwapEma").value === "true";
-        const dailyTrend = document.getElementById("generateDailyTrend").value === "true";
-        const sectorAlign = document.getElementById("generateSectorAlign").value === "true";
-        const priceAction = document.getElementById("generatePriceAction").value === "true";
 
         if (mode === "range") {
           const startDate = document.getElementById("generateStartDate").value;
@@ -406,10 +387,6 @@
             body: JSON.stringify({
               start_date: startDate,
               end_date: endDate,
-              vwap_ema_filter: vwapEma,
-              daily_trend_filter: dailyTrend,
-              sector_align: sectorAlign,
-              price_action: priceAction,
             }),
           });
           const data = await res.json();
@@ -423,7 +400,7 @@
           const res = await fetch("/api/nifty50/tradelog/generate", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ date: pickedDate, vwap_ema_filter: vwapEma, daily_trend_filter: dailyTrend, sector_align: sectorAlign, price_action: priceAction }),
+            body: JSON.stringify({ date: pickedDate }),
           });
           const data = await res.json();
           const genDate = data.date || pickedDate || "";
@@ -489,6 +466,6 @@
     initGenerateDate();
     loadTradeLog(true);
   </script>
-  <script src="/static/chart.js?v=13"></script>
+  <script src="/static/chart.js?v=14"></script>
 </body>
 </html>

@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Indices Multi-Chart Terminal · Nifty 50 S/R Screener</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <div class="brand">
+      <div class="brand-icon">N50</div>
+      <div>
+        <div>Nifty 50 S/R Screener</div>
+      </div>
+    </div>
+    <div class="nav-links">
+      <a href="/" class="nav-link">Intraday Screener &amp; Trades</a>
+      <a href="/near-sr" class="nav-link">Near S/R (Raw)</a>
+      <a href="/backtest" class="nav-link">Historical Backtest</a>
+      <a href="/tradelog" class="nav-link">Trade Log</a>
+      <a href="/movers" class="nav-link">Gainers &amp; Losers (5m)</a>
+      <a href="/indices" class="nav-link active">Indices</a>
+    </div>
+    <div class="nav-meta">
+      <span class="pill">Charts: <strong id="idxCountPill">8</strong></span>
+      <span class="pill">Date: <strong id="idxDatePill">—</strong></span>
+    </div>
+  </nav>
+
+  <main class="container" style="max-width:100%; width:100%; padding:12px 16px;">
+    <div class="page-header">
+      <div class="page-title">
+        <h1>Indices Multi-Chart Terminal (2 per Row · Interactive)</h1>
+        <p>Full interactive charts for Indian &amp; Global Indices, Commodities, and FX. Add custom indices, pick any date, draw closing-candle H-lines across all charts at once, and toggle per-index psychological levels.</p>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <span class="pill" id="liveBadge" style="color:#22c55e; border-color:rgba(34,197,94,0.4);">● LIVE · <span id="liveLastTime">—</span></span>
+        <select id="liveIntervalSelect" title="Live Auto-Refresh Interval" style="background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:5px 9px; font-size:0.78rem; font-family:inherit;">
+          <option value="15">Live: 15s</option>
+          <option value="30" selected>Live: 30s</option>
+          <option value="60">Live: 1m</option>
+          <option value="300">Live: 5m</option>
+          <option value="0">Live: OFF</option>
+        </select>
+        <button class="btn btn-primary" id="idxReloadBtn" style="padding:5px 12px; font-size:0.78rem;">↻ Refresh Live Now</button>
+      </div>
+    </div>
+
+    <section class="controls-card">
+      <div class="controls-grid" style="align-items:end;">
+        <div class="field">
+          <label for="indicesDate">Chart Date (End Date)</label>
+          <input type="date" id="indicesDate" style="color-scheme:dark;" />
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button type="button" class="btn btn-primary" id="loadDateBtn" style="padding:6px 12px; font-size:0.78rem;">Load Date</button>
+          <button type="button" class="btn btn-secondary" id="latestDateBtn" style="padding:6px 10px; font-size:0.78rem;">Latest</button>
+        </div>
+        <div class="field">
+          <label for="idxTfSelect">Interval &amp; History</label>
+          <select id="idxTfSelect">
+            <option value="5m|999" selected>5m · Max (2D default, drag all days)</option>
+            <option value="15m|999">15m · Max (All Available Days)</option>
+            <option value="5m|5">5m · 5D</option>
+            <option value="5m|3">5m · 3D</option>
+          </select>
+        </div>
+        <div class="field grow">
+          <label for="addIndexInput">Add Index / Ticker (Yahoo or NSE)</label>
+          <div style="display:flex; gap:6px;">
+            <input type="text" id="addIndexInput" placeholder="e.g. ^CNXIT, ^CNXAUTO, ^INDIAVIX, GC=F, RELIANCE" style="flex:1;" />
+            <button type="button" class="btn btn-primary" id="addIndexBtn" style="padding:6px 12px; font-size:0.78rem;">+ Add Index</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Add Sector / Global Presets -->
+      <div style="margin-top:8px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+        <span style="font-size:0.72rem; color:var(--text-muted);">Quick Add:</span>
+        <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^CNXIT" data-name="NIFTY IT" style="padding:2px 8px; font-size:0.71rem;">+ NIFTY IT</button>
+        <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^CNXAUTO" data-name="NIFTY AUTO" style="padding:2px 8px; font-size:0.71rem;">+ NIFTY AUTO</button>
+        <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^CNXPHARMA" data-name="NIFTY PHARMA" style="padding:2px 8px; font-size:0.71rem;">+ NIFTY PHARMA</button>
+        <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^CNXMETAL" data-name="NIFTY METAL" style="padding:2px 8px; font-size:0.71rem;">+ NIFTY METAL</button>
+        <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^CNXFMCG" data-name="NIFTY FMCG" style="padding:2px 8px; font-size:0.71rem;">+ NIFTY FMCG</button>
+        <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^CNXENERGY" data-name="NIFTY ENERGY" style="padding:2px 8px; font-size:0.71rem;">+ NIFTY ENERGY</button>
+        <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^INDIAVIX" data-name="INDIA VIX" style="padding:2px 8px; font-size:0.71rem;">+ INDIA VIX</button>
+        <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="GC=F" data-name="GOLD FUT" style="padding:2px 8px; font-size:0.71rem;">+ GOLD FUT</button>
+      </div>
+
+      <!-- Active Index Selection Chips -->
+      <div style="margin-top:8px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding-top:8px; border-top:1px solid var(--border);">
+        <span style="font-size:0.72rem; color:var(--text-muted);">Selected Indices:</span>
+        <div id="indexChipsBar" style="display:flex; gap:6px; flex-wrap:wrap; flex:1;"></div>
+        <button type="button" class="btn btn-secondary" id="selectAllIdxBtn" style="padding:2px 8px; font-size:0.71rem;">All ON</button>
+        <button type="button" class="btn btn-secondary" id="resetIdxListBtn" style="padding:2px 8px; font-size:0.71rem;">Reset Default 8</button>
+      </div>
+    </section>
+
+    <!-- All-Charts Time-Candle H-Line + Psychological Levels + Universal Toolbar -->
+    <section class="table-card" style="margin-bottom:14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:10px 14px; background:rgba(56,189,248,0.06); border-bottom:1px solid var(--border); font-size:0.76rem;">
+        <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+          <strong style="color:#38bdf8;">─ Time Candle H-Line (All Charts):</strong>
+          <input type="text" id="timeHLineHm" value="09:25" list="timeHLinePresets" title="Candle Closing Time (HH:MM)" style="width:74px; background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:4px 7px; font-size:0.75rem; font-family:var(--mono);" />
+          <datalist id="timeHLinePresets">
+            <option value="09:20" /><option value="09:25" /><option value="09:30" /><option value="09:45" />
+            <option value="10:00" /><option value="10:30" /><option value="11:00" /><option value="12:00" />
+            <option value="13:00" /><option value="14:00" /><option value="15:00" /><option value="15:25" />
+          </datalist>
+          <select id="timeHLineField" title="Candle Price Field" style="background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:4px 7px; font-size:0.74rem;">
+            <option value="close" selected>Close</option>
+            <option value="low">Low (Support)</option>
+            <option value="high">High (Resistance)</option>
+            <option value="open">Open</option>
+          </select>
+          <button type="button" class="btn btn-primary" id="drawTimeHLineBtn" style="padding:4px 10px; font-size:0.74rem;">─ Draw on All</button>
+          <button type="button" class="btn btn-secondary" id="clearTimeHLineBtn" style="padding:4px 10px; font-size:0.74rem; border-color:var(--red); color:var(--red);">✕ Remove Time Lines</button>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary" id="psychToggleBtn" style="padding:4px 12px; font-size:0.75rem; font-weight:600;">🧲 Psych Levels: OFF</button>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:8px 14px; background:rgba(255,255,255,0.02); border-bottom:1px solid var(--border); font-size:0.74rem;">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <strong style="color:var(--text-muted);">Universal (All Visible):</strong>
+          <button type="button" class="btn btn-secondary mc-uni-tf" data-tf="5m" style="padding:3px 8px; font-size:0.72rem;">All 5m</button>
+          <button type="button" class="btn btn-secondary mc-uni-tf" data-tf="15m" style="padding:3px 8px; font-size:0.72rem;">All 15m</button>
+          <select id="mcUniStyle" style="background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:3px 7px; font-size:0.72rem;">
+            <option value="candles" selected>All: Candles</option>
+            <option value="hollow">All: Hollow</option>
+            <option value="line">All: Line</option>
+          </select>
+          <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="mc-uni-ind" data-k="ema9" /> <span style="color:#fbbf24;">EMA 9</span></label>
+          <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="mc-uni-ind" data-k="ema21" /> <span style="color:#c084fc;">EMA 21</span></label>
+          <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="mc-uni-ind" data-k="vwap" /> <span style="color:#ec4899;">VWAP</span></label>
+          <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="mc-uni-ind" data-k="levels" /> <span>S/R</span></label>
+          <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="mc-uni-ind" data-k="volume" /> <span>Vol</span></label>
+        </div>
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary" id="mcUniResetAll" style="padding:3px 9px; font-size:0.72rem;">⟲ Reset All</button>
+          <button type="button" class="btn btn-secondary" id="mcUniSaveAll" style="padding:3px 9px; font-size:0.72rem;">💾 Save All</button>
+          <button type="button" class="btn btn-secondary" id="mcUniDelAll" style="padding:3px 9px; font-size:0.72rem; border-color:var(--red); color:var(--red);">🗑 Del All</button>
+        </div>
+      </div>
+
+      <div id="indicesChartGrid" style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; padding:12px;"></div>
+    </section>
+  </main>
+
+  <script src="/static/app.js?v=3"></script>
+  <script src="/static/chart.js?v=14"></script>
+  <script src="/static/multi_chart.js?v=9"></script>
+  <script>
+    const DEFAULT_INDICES = [
+      { symbol: "SENSEX", name: "BSE SENSEX", enabled: true, builtin: true },
+      { symbol: "NIFTY50", name: "NIFTY 50", enabled: true, builtin: true },
+      { symbol: "NIFTYBANK", name: "NIFTY BANK", enabled: true, builtin: true },
+      { symbol: "NIFTYFINSERVICE", name: "NIFTY FIN SERVICE", enabled: true, builtin: true },
+      { symbol: "NIFTYNEXT50", name: "NIFTY NEXT 50", enabled: true, builtin: true },
+      { symbol: "NIFTYMIDSELECT", name: "NIFTY MID SELECT", enabled: true, builtin: true },
+      { symbol: "CRUDEOIL", name: "CRUDEOIL FUT", enabled: true, builtin: true },
+      { symbol: "USDINR", name: "USDINR FUT", enabled: true, builtin: true },
+    ];
+
+    function loadWatchlist() {
+      try {
+        const raw = localStorage.getItem("n50_indices_watchlist_v1");
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr) && arr.length) return arr;
+        }
+      } catch (e) {}
+      return DEFAULT_INDICES.map(x => ({ ...x }));
+    }
+
+    function saveWatchlist() {
+      try {
+        localStorage.setItem("n50_indices_watchlist_v1", JSON.stringify(watchlist));
+      } catch (e) {}
+    }
+
+    let watchlist = loadWatchlist();
+    let psychOn = false;
+    let activeTimeHLines = []; // [{ hm, field }]
+    let latestQuoteMap = {};
+
+    function renderChips() {
+      const bar = document.getElementById("indexChipsBar");
+      bar.innerHTML = watchlist.map((item, idx) => `
+        <label style="display:inline-flex; align-items:center; gap:5px; background:var(--bg-elevated); border:1px solid ${item.enabled ? "var(--cyan)" : "var(--border)"}; border-radius:999px; padding:3px 9px; font-size:0.73rem; cursor:pointer;">
+          <input type="checkbox" class="idx-chip-cb" data-i="${idx}" ${item.enabled ? "checked" : ""} style="margin:0; cursor:pointer;" />
+          <span>${item.name || item.symbol}</span>
+          ${item.builtin ? "" : `<button type="button" class="idx-chip-rm" data-i="${idx}" title="Remove index" style="background:none; border:none; color:#f87171; cursor:pointer; padding:0 2px; font-size:0.8rem; line-height:1;">×</button>`}
+        </label>
+      `).join("");
+
+      bar.querySelectorAll(".idx-chip-cb").forEach(cb => {
+        cb.addEventListener("change", () => {
+          const i = Number(cb.dataset.i);
+          watchlist[i].enabled = cb.checked;
+          saveWatchlist();
+          renderChips();
+          loadAllIndexCharts();
+        });
+      });
+      bar.querySelectorAll(".idx-chip-rm").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const i = Number(btn.dataset.i);
+          watchlist.splice(i, 1);
+          saveWatchlist();
+          renderChips();
+          loadAllIndexCharts();
+        });
+      });
+    }
+
+    function addIndexSymbol(symRaw, nameRaw = "") {
+      const sym = (symRaw || "").trim().toUpperCase();
+      if (!sym) return;
+      const existing = watchlist.find(x => x.symbol === sym);
+      if (existing) {
+        existing.enabled = true;
+      } else {
+        watchlist.push({
+          symbol: sym,
+          name: (nameRaw || sym.replace("^", "")).trim(),
+          enabled: true,
+          builtin: false,
+        });
+      }
+      saveWatchlist();
+      renderChips();
+      loadAllIndexCharts();
+    }
+
+    async function initDates() {
+      try {
+        const res = await fetch("/api/nifty50/trading-dates");
+        const data = await res.json();
+        const inp = document.getElementById("indicesDate");
+        if (data.min_date && data.max_date) {
+          inp.min = data.min_date;
+          inp.max = data.max_date;
+          inp.value = data.max_date;
+          document.getElementById("idxDatePill").textContent = data.max_date;
+        }
+      } catch (e) {}
+    }
+
+    async function loadAllIndexCharts() {
+      const grid = document.getElementById("indicesChartGrid");
+      const activeList = watchlist.filter(x => x.enabled);
+      document.getElementById("idxCountPill").textContent = activeList.length;
+
+      if (!activeList.length) {
+        grid.innerHTML = `<div class="empty-cell">No indices selected. Check at least one index above.</div>`;
+        return;
+      }
+
+      const [tf, days] = document.getElementById("idxTfSelect").value.split("|");
+      const dateStr = document.getElementById("indicesDate").value || "";
+      document.getElementById("idxDatePill").textContent = dateStr || "Latest";
+
+      if (window.clearMultiChartInstances) window.clearMultiChartInstances();
+      grid.innerHTML = activeList.map((item, i) => `
+        <div class="mc-card" id="idxCard_${i}" data-sym="${item.symbol}" style="background:#0f172a; border:1px solid var(--border); border-radius:10px; padding:10px;">
+          <div class="muted mono" style="padding:36px 10px; text-align:center; font-size:0.76rem;">#${i + 1} ${item.name} (${item.symbol}) · Loading interactive chart...</div>
+        </div>
+      `).join("");
+
+      // Fetch live index quote summary for badges
+      try {
+        const extraSyms = activeList.filter(x => !x.builtin).map(x => x.symbol).join(",");
+        const qRes = await fetch(`/api/nifty50/watchlist-indices${extraSyms ? `?symbols=${encodeURIComponent(extraSyms)}` : ""}`);
+        const qData = await qRes.json();
+        latestQuoteMap = {};
+        (qData.indices || []).forEach(q => {
+          latestQuoteMap[q.symbol] = q;
+          if (q.yf_ticker) latestQuoteMap[q.yf_ticker] = q;
+        });
+      } catch (e) {}
+
+      await Promise.all(activeList.map(async (item, i) => {
+        try {
+          const url = `/api/nifty50/chart/${encodeURIComponent(item.symbol)}?days=${days}&tf=${tf}${dateStr ? `&date=${encodeURIComponent(dateStr)}` : ""}`;
+          const res = await fetch(url);
+          const cdata = await res.json();
+          const cardEl = document.getElementById(`idxCard_${i}`);
+          if (!cardEl) return;
+          if (!res.ok || !cdata.candles || !cdata.candles.length) {
+            cardEl.innerHTML = `<div class="muted mono" style="padding:30px 10px; text-align:center; font-size:0.76rem;">${item.name} (${item.symbol}): ${cdata.error || "No intraday data for selected date"}</div>`;
+            return;
+          }
+
+          const q = latestQuoteMap[item.symbol] || {};
+          const candles = cdata.candles || [];
+          const lastC = candles[candles.length - 1];
+          const ltp = q.price ?? lastC.close;
+          const prevC = q.prev_close ?? cdata.prev_close ?? candles[0].open;
+          const chgPct = q.change_pct ?? (prevC > 0 ? +(((ltp - prevC) / prevC) * 100).toFixed(2) : 0);
+
+          const rowObj = {
+            symbol: item.symbol,
+            security: item.name,
+            price: ltp,
+            change_pct: chgPct,
+            _side: chgPct >= 0 ? "GAINER" : "LOSER",
+          };
+
+          const inst = window.mountInteractiveChart(cardEl, rowObj, cdata, {
+            rank: i + 1,
+            tf,
+            fmtPct,
+            fmtPrice,
+            onExpand: () => {
+              if (window.openStockChart) {
+                window.openStockChart({
+                  symbol: item.symbol,
+                  security: item.name,
+                  signal: chgPct >= 0 ? "BUY" : "SELL",
+                  setup_type: `${item.name} Index Chart`,
+                  ref_level: prevC,
+                  prev_high: cdata.prev_high,
+                  prev_low: cdata.prev_low,
+                  prev_close: prevC,
+                  ltp,
+                  as_of_date: dateStr,
+                });
+              }
+            },
+          });
+
+          // Re-apply active Psychological Levels & Time H-Lines if toggled on
+          if (psychOn && inst) inst.setPsychLevels(true);
+          if (activeTimeHLines.length && inst) {
+            activeTimeHLines.forEach(tl => inst.setTimeHLine(tl.hm, tl.field, dateStr));
+          }
+        } catch (e) {}
+      }));
+    }
+
+    // Add Index handlers
+    document.getElementById("addIndexBtn").addEventListener("click", () => {
+      const inp = document.getElementById("addIndexInput");
+      addIndexSymbol(inp.value);
+      inp.value = "";
+    });
+    document.getElementById("addIndexInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        document.getElementById("addIndexBtn").click();
+      }
+    });
+    document.querySelectorAll(".idx-preset-btn").forEach(btn => {
+      btn.addEventListener("click", () => addIndexSymbol(btn.dataset.sym, btn.dataset.name));
+    });
+
+    document.getElementById("selectAllIdxBtn").addEventListener("click", () => {
+      watchlist.forEach(x => { x.enabled = true; });
+      saveWatchlist();
+      renderChips();
+      loadAllIndexCharts();
+    });
+    document.getElementById("resetIdxListBtn").addEventListener("click", () => {
+      watchlist = DEFAULT_INDICES.map(x => ({ ...x }));
+      saveWatchlist();
+      renderChips();
+      loadAllIndexCharts();
+    });
+
+    // Date & Refresh handlers
+    document.getElementById("loadDateBtn").addEventListener("click", () => loadAllIndexCharts());
+    document.getElementById("indicesDate").addEventListener("change", () => loadAllIndexCharts());
+    document.getElementById("idxTfSelect").addEventListener("change", () => loadAllIndexCharts());
+    document.getElementById("latestDateBtn").addEventListener("click", async () => {
+      await initDates();
+      loadAllIndexCharts();
+    });
+
+    // Time-Candle Horizontal Line (All Charts)
+    document.getElementById("drawTimeHLineBtn").addEventListener("click", () => {
+      const hm = document.getElementById("timeHLineHm").value.trim();
+      const field = document.getElementById("timeHLineField").value;
+      const dateStr = document.getElementById("indicesDate").value || "";
+      if (!hm) return;
+      if (!activeTimeHLines.some(t => t.hm === hm && t.field === field)) {
+        activeTimeHLines.push({ hm, field });
+      }
+      if (window.multiChartUniversal) {
+        window.multiChartUniversal.setTimeHLineAll(hm, field, dateStr);
+      }
+    });
+    document.getElementById("clearTimeHLineBtn").addEventListener("click", () => {
+      activeTimeHLines = [];
+      if (window.multiChartUniversal) {
+        window.multiChartUniversal.clearTimeHLineAll();
+      }
+    });
+
+    // Psychological Levels Single Button Toggle
+    document.getElementById("psychToggleBtn").addEventListener("click", () => {
+      psychOn = !psychOn;
+      const btn = document.getElementById("psychToggleBtn");
+      btn.textContent = psychOn ? "🧲 Psych Levels: ON" : "🧲 Psych Levels: OFF";
+      btn.className = psychOn ? "btn btn-primary" : "btn btn-secondary";
+      if (window.multiChartUniversal) {
+        window.multiChartUniversal.setPsychLevelsAll(psychOn);
+      }
+    });
+
+    // Universal controls
+    document.querySelectorAll(".mc-uni-ind").forEach(cb => {
+      cb.addEventListener("change", () => {
+        if (window.multiChartUniversal) window.multiChartUniversal.setIndicator(cb.getAttribute("data-k"), cb.checked);
+      });
+    });
+    document.querySelectorAll(".mc-uni-tf").forEach(btn => {
+      btn.addEventListener("click", () => {
+        if (window.multiChartUniversal) window.multiChartUniversal.setInterval(btn.getAttribute("data-tf"));
+      });
+    });
+    document.getElementById("mcUniStyle").addEventListener("change", (e) => {
+      if (window.multiChartUniversal) window.multiChartUniversal.setStyle(e.target.value);
+    });
+    document.getElementById("mcUniResetAll").addEventListener("click", () => {
+      if (window.multiChartUniversal) window.multiChartUniversal.resetAll();
+    });
+    document.getElementById("mcUniSaveAll").addEventListener("click", () => {
+      if (window.multiChartUniversal) window.multiChartUniversal.saveAll();
+    });
+    document.getElementById("mcUniDelAll").addEventListener("click", () => {
+      if (!confirm("Remove all drawings, time H-lines, and psychological levels from all visible index charts?")) return;
+      activeTimeHLines = [];
+      psychOn = false;
+      const pBtn = document.getElementById("psychToggleBtn");
+      if (pBtn) {
+        pBtn.textContent = "🧲 Psych Levels: OFF";
+        pBtn.className = "btn btn-secondary";
+      }
+      if (window.multiChartUniversal) window.multiChartUniversal.removeAll();
+    });
+
+    // Live In-Place Chart Refresh (preserves drawings, zoom, Time H-Lines, Psych Levels)
+    let liveSec = Number(document.getElementById("liveIntervalSelect").value || 30);
+    let liveCountdown = liveSec;
+    let maxTradingDate = "";
+
+    function updateLiveBadge() {
+      const el = document.getElementById("liveLastTime");
+      if (!el) return;
+      if (liveSec <= 0) {
+        el.textContent = "OFF";
+        document.getElementById("liveBadge").style.color = "#94a3b8";
+      } else {
+        const nowStr = new Date().toLocaleTimeString("en-IN", { hour12: false });
+        el.textContent = `${nowStr} (${liveCountdown}s)`;
+        document.getElementById("liveBadge").style.color = "#22c55e";
+      }
+    }
+
+    async function refreshLiveInPlace() {
+      const activeList = watchlist.filter(x => x.enabled);
+      if (!activeList.length) return;
+      const [tf, days] = document.getElementById("idxTfSelect").value.split("|");
+      const dateStr = document.getElementById("indicesDate").value || "";
+      const isHistorical = maxTradingDate && dateStr && dateStr < maxTradingDate;
+      if (isHistorical) return;
+
+      try {
+        const extraSyms = activeList.filter(x => !x.builtin).map(x => x.symbol).join(",");
+        const qRes = await fetch(`/api/nifty50/watchlist-indices${extraSyms ? `?symbols=${encodeURIComponent(extraSyms)}` : ""}`);
+        const qData = await qRes.json();
+        latestQuoteMap = {};
+        (qData.indices || []).forEach(q => {
+          latestQuoteMap[q.symbol] = q;
+          if (q.yf_ticker) latestQuoteMap[q.yf_ticker] = q;
+        });
+      } catch (e) {}
+
+      await Promise.all(activeList.map(async (item) => {
+        try {
+          const url = `/api/nifty50/chart/${encodeURIComponent(item.symbol)}?days=${days}&tf=${tf}&live=true${dateStr ? `&date=${encodeURIComponent(dateStr)}` : ""}`;
+          const res = await fetch(url);
+          if (!res.ok) return;
+          const cdata = await res.json();
+          const inst = window.multiChartUniversal && window.multiChartUniversal.getInstance(item.symbol);
+          if (!inst || !cdata.candles || !cdata.candles.length) return;
+          const q = latestQuoteMap[item.symbol] || {};
+          const lastC = cdata.candles[cdata.candles.length - 1];
+          const ltp = q.price ?? lastC.close;
+          const prevC = q.prev_close ?? cdata.prev_close ?? cdata.candles[0].open;
+          const chgPct = q.change_pct ?? (prevC > 0 ? +(((ltp - prevC) / prevC) * 100).toFixed(2) : 0);
+          inst.updateData(cdata, { price: ltp, change_pct: chgPct });
+        } catch (e) {}
+      }));
+      updateLiveBadge();
+    }
+
+    document.getElementById("idxReloadBtn").addEventListener("click", () => refreshLiveInPlace());
+    document.getElementById("liveIntervalSelect").addEventListener("change", (e) => {
+      liveSec = Number(e.target.value || 0);
+      liveCountdown = liveSec;
+      updateLiveBadge();
+    });
+
+    setInterval(async () => {
+      if (liveSec <= 0) return;
+      liveCountdown -= 1;
+      if (liveCountdown <= 0) {
+        liveCountdown = liveSec;
+        await refreshLiveInPlace();
+      }
+      updateLiveBadge();
+    }, 1000);
+
+    (async () => {
+      renderChips();
+      await initDates();
+      maxTradingDate = document.getElementById("indicesDate").value || "";
+      await loadAllIndexCharts();
+      updateLiveBadge();
+    })();
+  </script>
+</body>
+</html>
