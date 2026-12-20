@@ -506,6 +506,77 @@
       }
     }
 
+    // Psychological Round-Number Levels (when opened from Indices with Psych Levels ON)
+    if (activeRow && activeRow.show_psych && candles.length) {
+      const yMin = minP;
+      const yMax = minP + span;
+      const sym = String(activeRow.symbol || "").toUpperCase();
+      let step = 100;
+      if (sym === "SENSEX" || sym === "^BSESN" || sym === "NIFTYBANK" || sym === "^NSEBANK" || sym === "NIFTYNEXT50" || sym === "^NSMIDCP") step = 500;
+      else if (sym === "NIFTYFINSERVICE" || sym === "NIFTY_FIN_SERVICE.NS" || sym === "NIFTY50" || sym === "^NSEI") step = 200;
+      else if (sym === "NIFTYMIDSELECT" || sym === "NIFTY_MID_SELECT.NS") step = 100;
+      else if (sym === "CRUDEOIL" || sym === "CL=F" || sym === "BZ=F") step = 1;
+      else if (sym === "USDINR" || sym === "INR=X") step = 0.25;
+      else {
+        const mid = (yMin + yMax) / 2;
+        if (mid >= 50000) step = 500;
+        else if (mid >= 10000) step = 200;
+        else if (mid >= 1000) step = 50;
+        else if (mid >= 100) step = 10;
+        else if (mid >= 10) step = 1;
+        else step = 0.25;
+      }
+      const startLvl = Math.floor((yMin - step) / step) * step;
+      const endLvl = Math.ceil((yMax + step) / step) * step;
+      let drawn = 0;
+      for (let lvl = startLvl; lvl <= endLvl + step * 0.001 && drawn < 24; lvl += step) {
+        const rLvl = Number(lvl.toFixed(4));
+        if (rLvl < yMin || rLvl > yMax) continue;
+        const py = yOf(rLvl);
+        const rp = Math.round(rLvl);
+        const is500 = Math.abs(rLvl) >= 100 && (rp % 500 === 0) && (rp % 1000 !== 0);
+        const col = is500 ? "#fbbf24" : "#e879f9";
+        ctx.save();
+        ctx.strokeStyle = is500 ? "rgba(251, 191, 36, 0.98)" : "rgba(232, 121, 249, 0.90)";
+        ctx.lineWidth = is500 ? 2.4 : 1.6;
+        ctx.setLineDash(is500 ? [] : [6, 3]);
+        ctx.beginPath();
+        ctx.moveTo(layout.padL, py);
+        ctx.lineTo(w - layout.padR, py);
+        ctx.stroke();
+        ctx.restore();
+        drawn++;
+      }
+    }
+
+    // Time-Candle Horizontal Lines (when opened from Indices with Time H-Lines drawn)
+    if (activeRow && Array.isArray(activeRow.time_hlines) && activeRow.time_hlines.length && candles.length) {
+      const yMin = minP;
+      const yMax = minP + span;
+      const useDate = activeRow.as_of_date || candles[candles.length - 1].date;
+      const dayPool = candles.filter((c) => c.date === useDate);
+      const pool = dayPool.length ? dayPool : candles;
+      activeRow.time_hlines.forEach((tl) => {
+        let normHm = String(tl.hm || "").trim();
+        const mHm = normHm.match(/^(\d{1,2}):(\d{1,2})$/);
+        if (mHm) normHm = `${mHm[1].padStart(2, "0")}:${mHm[2].padStart(2, "0")}`;
+        const field = tl.field || "close";
+        const match = pool.find((c) => c.hm === normHm);
+        if (!match) return;
+        const px = Number(match[field] ?? match.close);
+        if (!Number.isFinite(px) || px < yMin || px > yMax) return;
+        const py = yOf(px);
+        ctx.save();
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(layout.padL, py);
+        ctx.lineTo(w - layout.padR, py);
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+
     // Indicators: EMA 9, EMA 21, VWAP
     if (cfg.ema9) {
       drawLineSeries(ctx, computeEMA(candles, 9), visStart, visEnd, xOf, yOf, "#fbbf24", 1.3);
@@ -691,7 +762,8 @@
       const col = hc.close >= hc.open ? "#22c55e" : "#ef4444";
       const hud = document.getElementById("chartOhlcHud");
       if (hud) {
-        const timeText = isHigherTf ? hc.time : `${hc.time} → ${closeHm} <span style="color:#94a3b8;">(Close: ${closeHm})</span>`;
+        const closeHm = hc.hm || "";
+        const timeText = isHigherTf ? hc.time : `${hc.time} <span style="color:#94a3b8;">(${closeHm})</span>`;
         hud.innerHTML =
           `<span style="color:#e2e8f0;font-weight:700;">${timeText}</span> · ` +
           `O:<span style="color:${col}">${hc.open.toFixed(2)}</span> ` +

@@ -144,6 +144,7 @@
         </div>
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
           <button type="button" class="btn btn-secondary" id="mcUniResetAll" style="padding:3px 9px; font-size:0.72rem;">⟲ Reset All</button>
+          <button type="button" class="btn btn-secondary" id="mcUniHideAll" style="padding:3px 9px; font-size:0.72rem;">👁 Hide Drawings</button>
           <button type="button" class="btn btn-secondary" id="mcUniSaveAll" style="padding:3px 9px; font-size:0.72rem;">💾 Save All</button>
           <button type="button" class="btn btn-secondary" id="mcUniDelAll" style="padding:3px 9px; font-size:0.72rem; border-color:var(--red); color:var(--red);">🗑 Del All</button>
         </div>
@@ -154,8 +155,8 @@
   </main>
 
   <script src="/static/app.js?v=3"></script>
-  <script src="/static/chart.js?v=14"></script>
-  <script src="/static/multi_chart.js?v=9"></script>
+  <script src="/static/chart.js?v=17"></script>
+  <script src="/static/multi_chart.js?v=18"></script>
   <script>
     const DEFAULT_INDICES = [
       { symbol: "SENSEX", name: "BSE SENSEX", enabled: true, builtin: true },
@@ -241,11 +242,18 @@
       loadAllIndexCharts();
     }
 
+    let validTradingDates = [];
+    let validTradingDateSet = new Set();
+
     async function initDates() {
       try {
         const res = await fetch("/api/nifty50/trading-dates");
         const data = await res.json();
         const inp = document.getElementById("indicesDate");
+        if (Array.isArray(data.dates) && data.dates.length) {
+          validTradingDates = data.dates.slice().sort();
+          validTradingDateSet = new Set(validTradingDates);
+        }
         if (data.min_date && data.max_date) {
           inp.min = data.min_date;
           inp.max = data.max_date;
@@ -253,6 +261,16 @@
           document.getElementById("idxDatePill").textContent = data.max_date;
         }
       } catch (e) {}
+    }
+
+    function snapToTradingDate(dateStr) {
+      if (!dateStr || !validTradingDates.length || validTradingDateSet.has(dateStr)) return dateStr;
+      // Find latest trading date strictly before the selected non-trading date
+      let prev = "";
+      for (let i = validTradingDates.length - 1; i >= 0; i--) {
+        if (validTradingDates[i] < dateStr) { prev = validTradingDates[i]; break; }
+      }
+      return prev || validTradingDates[0];
     }
 
     async function loadAllIndexCharts() {
@@ -333,6 +351,8 @@
                   prev_close: prevC,
                   ltp,
                   as_of_date: dateStr,
+                  show_psych: psychOn,
+                  time_hlines: activeTimeHLines.slice(),
                 });
               }
             },
@@ -377,8 +397,23 @@
     });
 
     // Date & Refresh handlers
-    document.getElementById("loadDateBtn").addEventListener("click", () => loadAllIndexCharts());
-    document.getElementById("indicesDate").addEventListener("change", () => loadAllIndexCharts());
+    function handleDateSelection() {
+      const inp = document.getElementById("indicesDate");
+      const raw = inp.value;
+      const pill = document.getElementById("idxDatePill");
+      if (raw && validTradingDateSet.size && !validTradingDateSet.has(raw)) {
+        const snapped = snapToTradingDate(raw);
+        inp.value = snapped;
+        loadAllIndexCharts();
+        pill.textContent = `${snapped} (holiday skipped)`;
+        pill.title = `${raw} is a weekend or market holiday (no trading data).`;
+        return;
+      }
+      pill.title = "";
+      loadAllIndexCharts();
+    }
+    document.getElementById("loadDateBtn").addEventListener("click", handleDateSelection);
+    document.getElementById("indicesDate").addEventListener("change", handleDateSelection);
     document.getElementById("idxTfSelect").addEventListener("change", () => loadAllIndexCharts());
     document.getElementById("latestDateBtn").addEventListener("click", async () => {
       await initDates();
@@ -402,6 +437,18 @@
       activeTimeHLines = [];
       if (window.multiChartUniversal) {
         window.multiChartUniversal.clearTimeHLineAll();
+      }
+    });
+
+    // Hide / Show All Drawings Toggle
+    let drawingsHiddenAll = false;
+    document.getElementById("mcUniHideAll").addEventListener("click", () => {
+      drawingsHiddenAll = !drawingsHiddenAll;
+      const btn = document.getElementById("mcUniHideAll");
+      btn.textContent = drawingsHiddenAll ? "👁 Show Drawings" : "👁 Hide Drawings";
+      btn.className = drawingsHiddenAll ? "btn btn-primary" : "btn btn-secondary";
+      if (window.multiChartUniversal) {
+        window.multiChartUniversal.setDrawingsHiddenAll(drawingsHiddenAll);
       }
     });
 

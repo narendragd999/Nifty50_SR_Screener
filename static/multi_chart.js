@@ -234,13 +234,14 @@
     let activeTool = "crosshair";
     let drawings = loadSavedDrawings();
     let draftDrawing = null;
+    let hideDrawings = false;
     let timeHLines = []; // [{ price, label, color }]
     let psychLines = []; // [{ price, label, major }]
 
     function getPsychStep(refPrice) {
       if (sym === "SENSEX" || sym === "^BSESN" || sym === "NIFTYBANK" || sym === "^NSEBANK" || sym === "NIFTYNEXT50" || sym === "^NSMIDCP") return 500;
-      if (sym === "NIFTYFINSERVICE" || sym === "NIFTY_FIN_SERVICE.NS") return 200;
-      if (sym === "NIFTY50" || sym === "^NSEI" || sym === "NIFTYMIDSELECT" || sym === "NIFTY_MID_SELECT.NS") return 100;
+      if (sym === "NIFTYFINSERVICE" || sym === "NIFTY_FIN_SERVICE.NS" || sym === "NIFTY50" || sym === "^NSEI") return 200;
+      if (sym === "NIFTYMIDSELECT" || sym === "NIFTY_MID_SELECT.NS") return 100;
       if (sym === "CRUDEOIL" || sym === "CL=F" || sym === "BZ=F") return 1;
       if (sym === "USDINR" || sym === "INR=X") return 0.25;
       if (refPrice >= 30000) return 500;
@@ -523,15 +524,17 @@
       }
 
       // Psychological Round-Number Levels
-      if (psychLines.length) {
+      if (!hideDrawings && psychLines.length) {
         psychLines.forEach((pl) => {
           if (pl.price < bounds.yMin || pl.price > bounds.yMax) return;
           const py = yOf(pl.price);
-          const col = pl.major ? "#f59e0b" : "#a78bfa";
+          const rp = Math.round(pl.price);
+          const is500 = Math.abs(pl.price) >= 100 && (rp % 500 === 0) && (rp % 1000 !== 0);
+          const col = is500 ? "#fbbf24" : "#e879f9";
           ctx.save();
-          ctx.strokeStyle = pl.major ? "rgba(245, 158, 11, 0.72)" : "rgba(167, 139, 250, 0.45)";
-          ctx.lineWidth = pl.major ? 1.3 : 1.0;
-          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = is500 ? "rgba(251, 191, 36, 0.98)" : "rgba(232, 121, 249, 0.90)";
+          ctx.lineWidth = is500 ? 2.4 : 1.6;
+          ctx.setLineDash(is500 ? [] : [6, 3]);
           ctx.beginPath(); ctx.moveTo(layout.padL, py); ctx.lineTo(w - layout.padR, py); ctx.stroke();
           ctx.restore();
           drawTag(ctx, w - layout.padR, py, pl.label, col);
@@ -539,7 +542,7 @@
       }
 
       // Time-Candle Horizontal Lines
-      if (timeHLines.length) {
+      if (!hideDrawings && timeHLines.length) {
         timeHLines.forEach((tl) => {
           if (tl.price < bounds.yMin || tl.price > bounds.yMax) return;
           const py = yOf(tl.price);
@@ -612,8 +615,10 @@
       }
 
       // Drawings
-      drawings.forEach(d => drawTool(ctx, d, xOf, yOf, layout, w));
-      if (draftDrawing) drawTool(ctx, draftDrawing, xOf, yOf, layout, w);
+      if (!hideDrawings) {
+        drawings.forEach(d => drawTool(ctx, d, xOf, yOf, layout, w));
+        if (draftDrawing) drawTool(ctx, draftDrawing, xOf, yOf, layout, w);
+      }
 
       // Crosshair + HUD + Candle Closing Time Pill
       const idx = hoverIdx >= visStart && hoverIdx <= visEnd ? hoverIdx : visEnd;
@@ -835,17 +840,37 @@
         draw();
       },
       setTimeHLine: (targetCloseHm, field = "close", targetDate = "") => {
-        if (!candles.length) return;
-        const useDate = targetDate || candles[candles.length - 1].date;
-        const dayCandles = candles.filter(c => c.date === useDate);
-        const pool = dayCandles.length ? dayCandles : candles;
-        let match = pool.find(c => c.hm === targetCloseHm);
-        if (!match) match = pool.find(c => getCloseHm(c) === targetCloseHm);
+        const src = rawCandles.length ? rawCandles : candles;
+        if (!src.length) return;
+        let normHm = String(targetCloseHm || "").trim();
+        const mHm = normHm.match(/^(\d{1,2}):(\d{1,2})$/);
+        if (mHm) {
+          normHm = `${mHm[1].padStart(2, "0")}:${mHm[2].padStart(2, "0")}`;
+        }
+        const useDate = targetDate || src[src.length - 1].date;
+        const dayCandles = src.filter(c => c.date === useDate);
+        const pool = dayCandles.length ? dayCandles : src;
+        const getRawCloseHm = (c) => {
+          if (!c) return "";
+          if (c.close_hm) return c.close_hm;
+          if (!c.hm || !c.hm.includes(":")) return "";
+          const [hh, mm] = c.hm.split(":").map(Number);
+          const tot = hh * 60 + mm + 5;
+          return `${String(Math.floor(tot / 60)).padStart(2, "0")}:${String(tot % 60).padStart(2, "0")}`;
+        };
+        // Match candle timestamp (hm) first so 09:25 = 3rd NSE 5m candle (09:15, 09:20, 09:25)
+        let match = pool.find(c => c.hm === normHm);
+        if (!match) match = pool.find(c => getRawCloseHm(c) === normHm);
+        if (!match && candles !== src) {
+          const cDay = candles.filter(c => c.date === useDate);
+          const cPool = cDay.length ? cDay : candles;
+          match = cPool.find(c => c.hm === normHm) || cPool.find(c => getCloseHm(c) === normHm);
+        }
         if (!match) return;
         const px = Number(match[field] ?? match.close);
         if (!Number.isFinite(px)) return;
         const fTag = field[0].toUpperCase();
-        const label = `${targetCloseHm} ${fTag}:${px >= 100 ? px.toFixed(1) : px.toFixed(2)}`;
+        const label = `${normHm} ${fTag}:${px >= 100 ? px.toFixed(1) : px.toFixed(2)}`;
         if (!timeHLines.some(t => t.label === label)) {
           timeHLines.push({ price: px, label, color: "#38bdf8" });
         }
@@ -853,6 +878,10 @@
       },
       clearTimeHLines: () => {
         timeHLines = [];
+        draw();
+      },
+      setDrawingsHidden: (hidden) => {
+        hideDrawings = !!hidden;
         draw();
       },
       setPsychLevels: (enabled, customStep = null) => {
@@ -930,6 +959,7 @@
     removeAll: () => allInstances.forEach(i => i.removeSaved()),
     setTimeHLineAll: (hm, field, targetDate) => allInstances.forEach(i => i.setTimeHLine(hm, field, targetDate)),
     clearTimeHLineAll: () => allInstances.forEach(i => i.clearTimeHLines()),
+    setDrawingsHiddenAll: (hidden) => allInstances.forEach(i => i.setDrawingsHidden(hidden)),
     setPsychLevelsAll: (enabled, step) => allInstances.forEach(i => i.setPsychLevels(enabled, step)),
   };
 

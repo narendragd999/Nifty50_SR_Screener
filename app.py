@@ -296,7 +296,31 @@ def api_nifty50_screener(
     }
 
 
+import threading
+
 _CHART_60D_CACHE: Dict[str, tuple] = {}
+_YF_LOCK = threading.Lock()
+
+
+def _yf_fetch_ohlcv(yf_ticker: str, period: str, interval: str, to_ist: bool = True) -> Optional[pd.DataFrame]:
+    import yfinance as yf
+
+    with _YF_LOCK:
+        raw = yf.Ticker(yf_ticker).history(period=period, interval=interval, auto_adjust=True)
+    if raw is None or raw.empty:
+        return None
+    if isinstance(raw.columns, pd.MultiIndex):
+        raw.columns = raw.columns.get_level_values(0)
+    raw = raw.loc[:, ~raw.columns.duplicated()]
+    if to_ist and getattr(raw.index, "tz", None) is not None:
+        raw.index = raw.index.tz_convert("Asia/Kolkata").tz_localize(None)
+    elif getattr(raw.index, "tz", None) is not None:
+        raw.index = raw.index.tz_localize(None)
+    cols = [c for c in ("Open", "High", "Low", "Close", "Volume") if c in raw.columns]
+    raw = raw[cols].dropna(subset=["Close"])
+    if "Volume" not in raw.columns:
+        raw["Volume"] = 0.0
+    return raw if not raw.empty else None
 
 
 _WATCHLIST_INDICES = [
@@ -341,9 +365,7 @@ def api_nifty50_chart(
         ddf = daily_map.get(sym)
         if (ddf is None or ddf.empty) and is_watchlist_idx:
             try:
-                ddf = yf.download(tickers=yf_ticker, period="2y", interval="1d", auto_adjust=True, progress=False)
-                if isinstance(ddf.columns, pd.MultiIndex):
-                    ddf.columns = ddf.columns.get_level_values(0)
+                ddf = _yf_fetch_ohlcv(yf_ticker, period="2y", interval="1d", to_ist=False)
             except Exception:
                 ddf = None
         if ddf is None or ddf.empty:
@@ -395,18 +417,12 @@ def api_nifty50_chart(
     elif live and cached_entry and cached_entry[1] is not None and not cached_entry[1].empty:
         # Fast incremental 1d 5m merge onto cached 60d dataframe
         try:
-            fresh = yf.download(tickers=yf_ticker, period="1d", interval="5m", auto_adjust=True, progress=False)
+            fresh = _yf_fetch_ohlcv(yf_ticker, period="1d", interval="5m", to_ist=True)
             if fresh is not None and not fresh.empty:
-                if isinstance(fresh.columns, pd.MultiIndex):
-                    fresh.columns = fresh.columns.get_level_values(0)
-                if getattr(fresh.index, "tz", None) is not None:
-                    fresh.index = fresh.index.tz_convert("Asia/Kolkata").tz_localize(None)
-                fresh = fresh[["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"])
-                if not fresh.empty:
-                    merged = pd.concat([cached_entry[1], fresh])
-                    merged = merged[~merged.index.duplicated(keep="last")].sort_index()
-                    df = merged
-                    _CHART_60D_CACHE[sym] = (now, df)
+                merged = pd.concat([cached_entry[1], fresh])
+                merged = merged[~merged.index.duplicated(keep="last")].sort_index()
+                df = merged
+                _CHART_60D_CACHE[sym] = (now, df)
         except Exception:
             df = cached_entry[1]
 
@@ -416,22 +432,10 @@ def api_nifty50_chart(
             df = intraday_map.get(sym)
         if df is None or df.empty or days > 5 or date or is_watchlist_idx:
             try:
-                raw = yf.download(
-                    tickers=yf_ticker,
-                    period="60d",
-                    interval="5m",
-                    auto_adjust=True,
-                    progress=False,
-                )
+                raw = _yf_fetch_ohlcv(yf_ticker, period="60d", interval="5m", to_ist=True)
                 if raw is not None and not raw.empty:
-                    if isinstance(raw.columns, pd.MultiIndex):
-                        raw.columns = raw.columns.get_level_values(0)
-                    if getattr(raw.index, "tz", None) is not None:
-                        raw.index = raw.index.tz_convert("Asia/Kolkata").tz_localize(None)
-                    raw = raw[["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"])
-                    if not raw.empty:
-                        df = raw
-                        _CHART_60D_CACHE[sym] = (now, df)
+                    df = raw
+                    _CHART_60D_CACHE[sym] = (now, df)
             except Exception:
                 pass
 
