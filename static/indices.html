@@ -22,9 +22,11 @@
     body.idx-terminal .nav-meta .pill { padding: 2px 6px; font-size: 0.68rem; }
     .idx-main { max-width: 100%; width: 100%; padding: 3px 4px 6px; }
     .idx-cmd-bar {
+      position: sticky; top: 0; z-index: 20;
       display: flex; align-items: center; justify-content: space-between;
       flex-wrap: wrap; gap: 6px; padding: 5px 8px; margin-bottom: 5px;
-      background: #0f172a; border: 1px solid var(--border); border-radius: 8px;
+      background: rgba(15, 23, 42, 0.96); backdrop-filter: blur(6px);
+      border: 1px solid var(--border); border-radius: 8px;
       font-size: 0.72rem;
     }
     .idx-cmd-group { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
@@ -45,9 +47,13 @@
       display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 6px; padding: 0;
     }
+    .idx-grid.cols-1 { grid-template-columns: 1fr; }
+    .idx-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .idx-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .idx-grid .mc-card { padding: 6px !important; border-radius: 8px !important; }
     .idx-grid .mc-ctrl-strip { margin-bottom: 4px !important; padding: 3px 6px !important; }
-    @media (max-width: 1100px) { .idx-grid { grid-template-columns: 1fr; } }
+    .idx-hline-status { font-size: 0.68rem; color: #38bdf8; font-family: var(--mono); }
+    @media (max-width: 1100px) { .idx-grid, .idx-grid.cols-2, .idx-grid.cols-3 { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body class="idx-terminal">
@@ -103,13 +109,19 @@
         </select>
         <button type="button" class="btn btn-primary" id="drawTimeHLineBtn" title="Draw Time Candle H-Line on all charts">─ Draw</button>
         <button type="button" class="btn btn-secondary" id="clearTimeHLineBtn" title="Remove Time H-Lines" style="border-color:var(--red); color:var(--red);">✕</button>
+        <span id="timeHLineStatus" class="idx-hline-status"></span>
         <span class="idx-sep"></span>
-        <button type="button" class="btn btn-secondary" id="psychToggleBtn" style="font-weight:600;">🧲 Psych: OFF</button>
+        <button type="button" class="btn btn-secondary" id="psychToggleBtn" title="Shortcut: P" style="font-weight:600;">🧲 Psych: OFF</button>
       </div>
 
       <div class="idx-cmd-group">
         <button type="button" class="btn btn-secondary mc-uni-tf" data-tf="5m">5m</button>
         <button type="button" class="btn btn-secondary mc-uni-tf" data-tf="15m">15m</button>
+        <select id="idxGridCols" title="Charts per row">
+          <option value="1">1/row</option>
+          <option value="2" selected>2/row</option>
+          <option value="3">3/row</option>
+        </select>
         <select id="mcUniStyle" title="Chart Style (All)">
           <option value="candles" selected>Candles</option>
           <option value="hollow">Hollow</option>
@@ -357,7 +369,7 @@
                 window.openStockChart({
                   symbol: item.symbol,
                   security: item.name,
-                  signal: chgPct >= 0 ? "BUY" : "SELL",
+                  signal: "",
                   setup_type: `${item.name} Index Chart`,
                   ref_level: prevC,
                   prev_high: cdata.prev_high,
@@ -446,11 +458,69 @@
       if (window.multiChartUniversal) {
         window.multiChartUniversal.setTimeHLineAll(hm, field, dateStr);
       }
+      const st = document.getElementById("timeHLineStatus");
+      if (st) {
+        st.textContent = `${hm} (${activeTimeHLines.length})`;
+      }
+      saveUiPrefs();
     });
     document.getElementById("clearTimeHLineBtn").addEventListener("click", () => {
       activeTimeHLines = [];
       if (window.multiChartUniversal) {
         window.multiChartUniversal.clearTimeHLineAll();
+      }
+      const st = document.getElementById("timeHLineStatus");
+      if (st) st.textContent = "";
+      saveUiPrefs();
+    });
+
+    // Persist UI preferences in localStorage
+    const UI_PREF_KEY = "n50_indices_ui_v1";
+    function loadUiPrefs() {
+      try { return JSON.parse(localStorage.getItem(UI_PREF_KEY) || "{}") || {}; } catch (e) { return {}; }
+    }
+    function saveUiPrefs() {
+      try {
+        localStorage.setItem(UI_PREF_KEY, JSON.stringify({
+          psychOn,
+          drawingsHiddenAll,
+          activeTimeHLines,
+          gridCols: document.getElementById("idxGridCols").value,
+          tfVal: document.getElementById("idxTfSelect").value,
+          timeHLineHm: document.getElementById("timeHLineHm").value.trim(),
+          timeHLineField: document.getElementById("timeHLineField").value,
+        }));
+      } catch (e) {}
+    }
+
+    function applyGridCols(cols) {
+      const grid = document.getElementById("indicesChartGrid");
+      grid.classList.remove("cols-1", "cols-2", "cols-3");
+      grid.classList.add(`cols-${cols === "1" || cols === "3" ? cols : "2"}`);
+      window.dispatchEvent(new Event("resize"));
+    }
+
+    document.getElementById("idxGridCols").addEventListener("change", (e) => {
+      applyGridCols(e.target.value);
+      saveUiPrefs();
+    });
+
+    // Global keyboard shortcuts for /indices (P=Psych, H=Hide Drawings, M=Menu, Esc=Close drawers)
+    document.addEventListener("keydown", (e) => {
+      const modal = document.getElementById("chartModal");
+      if (modal && modal.style.display !== "none") return;
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : "";
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "p") { e.preventDefault(); document.getElementById("psychToggleBtn").click(); }
+      else if (k === "h") { e.preventDefault(); document.getElementById("mcUniHideAll").click(); }
+      else if (k === "m") { e.preventDefault(); document.getElementById("idxMenuToggleBtn").click(); }
+      else if (e.key === "Escape") {
+        document.querySelector(".navbar").classList.remove("open");
+        document.getElementById("idxSetupDrawer").classList.remove("open");
+        document.getElementById("idxMenuToggleBtn").className = "btn btn-secondary";
+        document.getElementById("idxToggleDrawerBtn").className = "btn btn-secondary";
       }
     });
 
@@ -599,10 +669,39 @@
     }, 1000);
 
     (async () => {
+      const prefs = loadUiPrefs();
+      if (prefs.gridCols) {
+        document.getElementById("idxGridCols").value = prefs.gridCols;
+        applyGridCols(prefs.gridCols);
+      }
+      if (prefs.tfVal) document.getElementById("idxTfSelect").value = prefs.tfVal;
+      if (prefs.timeHLineHm) document.getElementById("timeHLineHm").value = prefs.timeHLineHm;
+      if (prefs.timeHLineField) document.getElementById("timeHLineField").value = prefs.timeHLineField;
+      if (Array.isArray(prefs.activeTimeHLines)) {
+        activeTimeHLines = prefs.activeTimeHLines;
+        if (activeTimeHLines.length) {
+          document.getElementById("timeHLineStatus").textContent = `${activeTimeHLines[activeTimeHLines.length - 1].hm} (${activeTimeHLines.length})`;
+        }
+      }
+      if (prefs.psychOn) {
+        psychOn = true;
+        const pBtn = document.getElementById("psychToggleBtn");
+        pBtn.textContent = "🧲 Psych Levels: ON";
+        pBtn.className = "btn btn-primary";
+      }
+      if (prefs.drawingsHiddenAll) {
+        drawingsHiddenAll = true;
+        const hBtn = document.getElementById("mcUniHideAll");
+        hBtn.textContent = "👁 Show Drawings";
+        hBtn.className = "btn btn-primary";
+      }
       renderChips();
       await initDates();
       maxTradingDate = document.getElementById("indicesDate").value || "";
       await loadAllIndexCharts();
+      if (drawingsHiddenAll && window.multiChartUniversal) {
+        window.multiChartUniversal.setDrawingsHiddenAll(true);
+      }
       updateLiveBadge();
     })();
   </script>
