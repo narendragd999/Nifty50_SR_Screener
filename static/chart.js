@@ -534,12 +534,11 @@
         if (rLvl < yMin || rLvl > yMax) continue;
         const py = yOf(rLvl);
         const rp = Math.round(rLvl);
-        const is500 = Math.abs(rLvl) >= 100 && (rp % 500 === 0) && (rp % 1000 !== 0);
-        const col = is500 ? "#fbbf24" : "#e879f9";
+        const isMajor = step >= 100 ? (rp % (step * 2) === 0 || rp % 1000 === 0) : (Math.round(rLvl * 100) % Math.round(step * 400) === 0);
         ctx.save();
-        ctx.strokeStyle = is500 ? "rgba(251, 191, 36, 0.98)" : "rgba(232, 121, 249, 0.90)";
-        ctx.lineWidth = is500 ? 2.4 : 1.6;
-        ctx.setLineDash(is500 ? [] : [6, 3]);
+        ctx.strokeStyle = isMajor ? "rgba(245, 158, 11, 0.72)" : "rgba(167, 139, 250, 0.45)";
+        ctx.lineWidth = isMajor ? 1.3 : 1.0;
+        ctx.setLineDash([5, 4]);
         ctx.beginPath();
         ctx.moveTo(layout.padL, py);
         ctx.lineTo(w - layout.padR, py);

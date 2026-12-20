@@ -8,8 +8,49 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    /* Ultra-compact terminal layout for maximum chart display area */
+    body.idx-terminal { overflow-x: hidden; }
+    body.idx-terminal .navbar {
+      display: none; padding: 5px 10px; min-height: 36px;
+      border-bottom: 1px solid var(--border);
+    }
+    body.idx-terminal .navbar.open { display: flex; }
+    body.idx-terminal .brand { font-size: 0.82rem; }
+    body.idx-terminal .brand-icon { width: 22px; height: 22px; font-size: 0.68rem; }
+    body.idx-terminal .nav-link { padding: 3px 8px; font-size: 0.72rem; }
+    body.idx-terminal .nav-meta .pill { padding: 2px 6px; font-size: 0.68rem; }
+    .idx-main { max-width: 100%; width: 100%; padding: 3px 4px 6px; }
+    .idx-cmd-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 6px; padding: 5px 8px; margin-bottom: 5px;
+      background: #0f172a; border: 1px solid var(--border); border-radius: 8px;
+      font-size: 0.72rem;
+    }
+    .idx-cmd-group { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .idx-cmd-bar input[type="date"],
+    .idx-cmd-bar input[type="text"],
+    .idx-cmd-bar select {
+      background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text);
+      border-radius: 5px; padding: 3px 6px; font-size: 0.72rem; font-family: inherit;
+    }
+    .idx-cmd-bar .btn { padding: 3px 8px !important; font-size: 0.71rem !important; border-radius: 5px !important; }
+    .idx-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+    .idx-drawer {
+      display: none; margin-bottom: 6px; padding: 8px 10px;
+      background: #0f172a; border: 1px solid var(--border); border-radius: 8px;
+    }
+    .idx-drawer.open { display: block; }
+    .idx-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px; padding: 0;
+    }
+    .idx-grid .mc-card { padding: 6px !important; border-radius: 8px !important; }
+    .idx-grid .mc-ctrl-strip { margin-bottom: 4px !important; padding: 3px 6px !important; }
+    @media (max-width: 1100px) { .idx-grid { grid-template-columns: 1fr; } }
+  </style>
 </head>
-<body>
+<body class="idx-terminal">
   <nav class="navbar">
     <div class="brand">
       <div class="brand-icon">N50</div>
@@ -31,132 +72,105 @@
     </div>
   </nav>
 
-  <main class="container" style="max-width:100%; width:100%; padding:12px 16px;">
-    <div class="page-header">
-      <div class="page-title">
-        <h1>Indices Multi-Chart Terminal (2 per Row · Interactive)</h1>
-        <p>Full interactive charts for Indian &amp; Global Indices, Commodities, and FX. Add custom indices, pick any date, draw closing-candle H-lines across all charts at once, and toggle per-index psychological levels.</p>
-      </div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-        <span class="pill" id="liveBadge" style="color:#22c55e; border-color:rgba(34,197,94,0.4);">● LIVE · <span id="liveLastTime">—</span></span>
-        <select id="liveIntervalSelect" title="Live Auto-Refresh Interval" style="background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:5px 9px; font-size:0.78rem; font-family:inherit;">
-          <option value="15">Live: 15s</option>
-          <option value="30" selected>Live: 30s</option>
-          <option value="60">Live: 1m</option>
-          <option value="300">Live: 5m</option>
-          <option value="0">Live: OFF</option>
+  <main class="idx-main">
+    <!-- Single Ultra-Compact Command Bar (replaces tall header + dual toolbars) -->
+    <div class="idx-cmd-bar">
+      <div class="idx-cmd-group">
+        <button type="button" class="btn btn-secondary" id="idxMenuToggleBtn" title="Toggle Navigation Menu" style="font-size:0.82rem !important; line-height:1; padding:3px 7px !important;">☰</button>
+        <button type="button" class="btn btn-secondary" id="idxToggleDrawerBtn" title="Show/Hide Add Index & Selected Indices">⚙ Indices</button>
+        <input type="date" id="indicesDate" style="color-scheme:dark; width:126px;" title="Chart Date (End Date)" />
+        <button type="button" class="btn btn-primary" id="loadDateBtn">Load</button>
+        <button type="button" class="btn btn-secondary" id="latestDateBtn">Latest</button>
+        <select id="idxTfSelect" title="Interval & History">
+          <option value="5m|999" selected>5m · Max</option>
+          <option value="15m|999">15m · Max</option>
+          <option value="5m|5">5m · 5D</option>
+          <option value="5m|3">5m · 3D</option>
         </select>
-        <button class="btn btn-primary" id="idxReloadBtn" style="padding:5px 12px; font-size:0.78rem;">↻ Refresh Live Now</button>
+        <span class="idx-sep"></span>
+        <strong style="color:#38bdf8;">─</strong>
+        <input type="text" id="timeHLineHm" value="09:25" list="timeHLinePresets" title="Candle Time (HH:MM)" style="width:58px; font-family:var(--mono);" />
+        <datalist id="timeHLinePresets">
+          <option value="09:20" /><option value="09:25" /><option value="09:30" /><option value="09:45" />
+          <option value="10:00" /><option value="10:30" /><option value="11:00" /><option value="12:00" />
+          <option value="13:00" /><option value="14:00" /><option value="15:00" /><option value="15:25" />
+        </datalist>
+        <select id="timeHLineField" title="Candle Price Field">
+          <option value="close" selected>Close</option>
+          <option value="low">Low</option>
+          <option value="high">High</option>
+          <option value="open">Open</option>
+        </select>
+        <button type="button" class="btn btn-primary" id="drawTimeHLineBtn" title="Draw Time Candle H-Line on all charts">─ Draw</button>
+        <button type="button" class="btn btn-secondary" id="clearTimeHLineBtn" title="Remove Time H-Lines" style="border-color:var(--red); color:var(--red);">✕</button>
+        <span class="idx-sep"></span>
+        <button type="button" class="btn btn-secondary" id="psychToggleBtn" style="font-weight:600;">🧲 Psych: OFF</button>
+      </div>
+
+      <div class="idx-cmd-group">
+        <button type="button" class="btn btn-secondary mc-uni-tf" data-tf="5m">5m</button>
+        <button type="button" class="btn btn-secondary mc-uni-tf" data-tf="15m">15m</button>
+        <select id="mcUniStyle" title="Chart Style (All)">
+          <option value="candles" selected>Candles</option>
+          <option value="hollow">Hollow</option>
+          <option value="line">Line</option>
+        </select>
+        <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer;"><input type="checkbox" class="mc-uni-ind" data-k="ema9" /> <span style="color:#fbbf24;">E9</span></label>
+        <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer;"><input type="checkbox" class="mc-uni-ind" data-k="ema21" /> <span style="color:#c084fc;">E21</span></label>
+        <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer;"><input type="checkbox" class="mc-uni-ind" data-k="vwap" /> <span style="color:#ec4899;">VWAP</span></label>
+        <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer;"><input type="checkbox" class="mc-uni-ind" data-k="levels" /> <span>S/R</span></label>
+        <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer;"><input type="checkbox" class="mc-uni-ind" data-k="volume" /> <span>Vol</span></label>
+        <span class="idx-sep"></span>
+        <button type="button" class="btn btn-secondary" id="mcUniResetAll" title="Reset All Views">⟲</button>
+        <button type="button" class="btn btn-secondary" id="mcUniHideAll" title="Hide/Show All Drawings">👁 Hide</button>
+        <button type="button" class="btn btn-secondary" id="mcUniSaveAll" title="Save All Drawings">💾</button>
+        <button type="button" class="btn btn-secondary" id="mcUniDelAll" title="Delete All Drawings" style="border-color:var(--red); color:var(--red);">🗑</button>
+        <span class="idx-sep"></span>
+        <span class="pill" id="liveBadge" style="color:#22c55e; border-color:rgba(34,197,94,0.4); padding:2px 6px; font-size:0.69rem;">● <span id="liveLastTime">—</span></span>
+        <select id="liveIntervalSelect" title="Live Auto-Refresh Interval" style="width:66px;">
+          <option value="15">15s</option>
+          <option value="30" selected>30s</option>
+          <option value="60">1m</option>
+          <option value="300">5m</option>
+          <option value="0">OFF</option>
+        </select>
+        <button type="button" class="btn btn-primary" id="idxReloadBtn" title="Refresh Live Now">↻</button>
       </div>
     </div>
 
-    <section class="controls-card">
-      <div class="controls-grid" style="align-items:end;">
-        <div class="field">
-          <label for="indicesDate">Chart Date (End Date)</label>
-          <input type="date" id="indicesDate" style="color-scheme:dark;" />
+    <!-- Collapsible Indices / Watchlist Drawer -->
+    <section class="idx-drawer" id="idxSetupDrawer">
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <div style="display:flex; gap:6px; flex:1; min-width:260px;">
+          <input type="text" id="addIndexInput" placeholder="Add Index/Ticker (e.g. ^CNXIT, ^INDIAVIX, GC=F, RELIANCE)" style="flex:1; background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:4px 8px; font-size:0.74rem;" />
+          <button type="button" class="btn btn-primary" id="addIndexBtn" style="padding:4px 10px; font-size:0.74rem;">+ Add</button>
         </div>
-        <div style="display:flex; gap:6px; align-items:center;">
-          <button type="button" class="btn btn-primary" id="loadDateBtn" style="padding:6px 12px; font-size:0.78rem;">Load Date</button>
-          <button type="button" class="btn btn-secondary" id="latestDateBtn" style="padding:6px 10px; font-size:0.78rem;">Latest</button>
-        </div>
-        <div class="field">
-          <label for="idxTfSelect">Interval &amp; History</label>
-          <select id="idxTfSelect">
-            <option value="5m|999" selected>5m · Max (2D default, drag all days)</option>
-            <option value="15m|999">15m · Max (All Available Days)</option>
-            <option value="5m|5">5m · 5D</option>
-            <option value="5m|3">5m · 3D</option>
-          </select>
-        </div>
-        <div class="field grow">
-          <label for="addIndexInput">Add Index / Ticker (Yahoo or NSE)</label>
-          <div style="display:flex; gap:6px;">
-            <input type="text" id="addIndexInput" placeholder="e.g. ^CNXIT, ^CNXAUTO, ^INDIAVIX, GC=F, RELIANCE" style="flex:1;" />
-            <button type="button" class="btn btn-primary" id="addIndexBtn" style="padding:6px 12px; font-size:0.78rem;">+ Add Index</button>
-          </div>
+        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+          <span style="font-size:0.7rem; color:var(--text-muted);">Quick:</span>
+          <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^CNXIT" data-name="NIFTY IT" style="padding:2px 7px; font-size:0.7rem;">+ IT</button>
+          <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^CNXAUTO" data-name="NIFTY AUTO" style="padding:2px 7px; font-size:0.7rem;">+ AUTO</button>
+          <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^CNXPHARMA" data-name="NIFTY PHARMA" style="padding:2px 7px; font-size:0.7rem;">+ PHARMA</button>
+          <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^CNXMETAL" data-name="NIFTY METAL" style="padding:2px 7px; font-size:0.7rem;">+ METAL</button>
+          <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^CNXFMCG" data-name="NIFTY FMCG" style="padding:2px 7px; font-size:0.7rem;">+ FMCG</button>
+          <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^CNXENERGY" data-name="NIFTY ENERGY" style="padding:2px 7px; font-size:0.7rem;">+ ENERGY</button>
+          <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^INDIAVIX" data-name="INDIA VIX" style="padding:2px 7px; font-size:0.7rem;">+ VIX</button>
+          <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="GC=F" data-name="GOLD FUT" style="padding:2px 7px; font-size:0.7rem;">+ GOLD</button>
         </div>
       </div>
-
-      <!-- Quick Add Sector / Global Presets -->
-      <div style="margin-top:8px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-        <span style="font-size:0.72rem; color:var(--text-muted);">Quick Add:</span>
-        <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^CNXIT" data-name="NIFTY IT" style="padding:2px 8px; font-size:0.71rem;">+ NIFTY IT</button>
-        <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^CNXAUTO" data-name="NIFTY AUTO" style="padding:2px 8px; font-size:0.71rem;">+ NIFTY AUTO</button>
-        <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^CNXPHARMA" data-name="NIFTY PHARMA" style="padding:2px 8px; font-size:0.71rem;">+ NIFTY PHARMA</button>
-        <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^CNXMETAL" data-name="NIFTY METAL" style="padding:2px 8px; font-size:0.71rem;">+ NIFTY METAL</button>
-        <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^CNXFMCG" data-name="NIFTY FMCG" style="padding:2px 8px; font-size:0.71rem;">+ NIFTY FMCG</button>
-        <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^CNXENERGY" data-name="NIFTY ENERGY" style="padding:2px 8px; font-size:0.71rem;">+ NIFTY ENERGY</button>
-        <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="^INDIAVIX" data-name="INDIA VIX" style="padding:2px 8px; font-size:0.71rem;">+ INDIA VIX</button>
-        <button type="button" class="btn btn-secondary idx-preset-btn" data-sym="GC=F" data-name="GOLD FUT" style="padding:2px 8px; font-size:0.71rem;">+ GOLD FUT</button>
-      </div>
-
-      <!-- Active Index Selection Chips -->
-      <div style="margin-top:8px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding-top:8px; border-top:1px solid var(--border);">
-        <span style="font-size:0.72rem; color:var(--text-muted);">Selected Indices:</span>
-        <div id="indexChipsBar" style="display:flex; gap:6px; flex-wrap:wrap; flex:1;"></div>
-        <button type="button" class="btn btn-secondary" id="selectAllIdxBtn" style="padding:2px 8px; font-size:0.71rem;">All ON</button>
-        <button type="button" class="btn btn-secondary" id="resetIdxListBtn" style="padding:2px 8px; font-size:0.71rem;">Reset Default 8</button>
+      <div style="margin-top:6px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding-top:6px; border-top:1px solid var(--border);">
+        <span style="font-size:0.7rem; color:var(--text-muted);">Selected:</span>
+        <div id="indexChipsBar" style="display:flex; gap:5px; flex-wrap:wrap; flex:1;"></div>
+        <button type="button" class="btn btn-secondary" id="selectAllIdxBtn" style="padding:2px 7px; font-size:0.7rem;">All ON</button>
+        <button type="button" class="btn btn-secondary" id="resetIdxListBtn" style="padding:2px 7px; font-size:0.7rem;">Reset 8</button>
       </div>
     </section>
 
-    <!-- All-Charts Time-Candle H-Line + Psychological Levels + Universal Toolbar -->
-    <section class="table-card" style="margin-bottom:14px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:10px 14px; background:rgba(56,189,248,0.06); border-bottom:1px solid var(--border); font-size:0.76rem;">
-        <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
-          <strong style="color:#38bdf8;">─ Time Candle H-Line (All Charts):</strong>
-          <input type="text" id="timeHLineHm" value="09:25" list="timeHLinePresets" title="Candle Closing Time (HH:MM)" style="width:74px; background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:4px 7px; font-size:0.75rem; font-family:var(--mono);" />
-          <datalist id="timeHLinePresets">
-            <option value="09:20" /><option value="09:25" /><option value="09:30" /><option value="09:45" />
-            <option value="10:00" /><option value="10:30" /><option value="11:00" /><option value="12:00" />
-            <option value="13:00" /><option value="14:00" /><option value="15:00" /><option value="15:25" />
-          </datalist>
-          <select id="timeHLineField" title="Candle Price Field" style="background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:4px 7px; font-size:0.74rem;">
-            <option value="close" selected>Close</option>
-            <option value="low">Low (Support)</option>
-            <option value="high">High (Resistance)</option>
-            <option value="open">Open</option>
-          </select>
-          <button type="button" class="btn btn-primary" id="drawTimeHLineBtn" style="padding:4px 10px; font-size:0.74rem;">─ Draw on All</button>
-          <button type="button" class="btn btn-secondary" id="clearTimeHLineBtn" style="padding:4px 10px; font-size:0.74rem; border-color:var(--red); color:var(--red);">✕ Remove Time Lines</button>
-        </div>
-
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-secondary" id="psychToggleBtn" style="padding:4px 12px; font-size:0.75rem; font-weight:600;">🧲 Psych Levels: OFF</button>
-        </div>
-      </div>
-
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:8px 14px; background:rgba(255,255,255,0.02); border-bottom:1px solid var(--border); font-size:0.74rem;">
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <strong style="color:var(--text-muted);">Universal (All Visible):</strong>
-          <button type="button" class="btn btn-secondary mc-uni-tf" data-tf="5m" style="padding:3px 8px; font-size:0.72rem;">All 5m</button>
-          <button type="button" class="btn btn-secondary mc-uni-tf" data-tf="15m" style="padding:3px 8px; font-size:0.72rem;">All 15m</button>
-          <select id="mcUniStyle" style="background:var(--bg-elevated); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:3px 7px; font-size:0.72rem;">
-            <option value="candles" selected>All: Candles</option>
-            <option value="hollow">All: Hollow</option>
-            <option value="line">All: Line</option>
-          </select>
-          <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="mc-uni-ind" data-k="ema9" /> <span style="color:#fbbf24;">EMA 9</span></label>
-          <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="mc-uni-ind" data-k="ema21" /> <span style="color:#c084fc;">EMA 21</span></label>
-          <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="mc-uni-ind" data-k="vwap" /> <span style="color:#ec4899;">VWAP</span></label>
-          <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="mc-uni-ind" data-k="levels" /> <span>S/R</span></label>
-          <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="mc-uni-ind" data-k="volume" /> <span>Vol</span></label>
-        </div>
-        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-secondary" id="mcUniResetAll" style="padding:3px 9px; font-size:0.72rem;">⟲ Reset All</button>
-          <button type="button" class="btn btn-secondary" id="mcUniHideAll" style="padding:3px 9px; font-size:0.72rem;">👁 Hide Drawings</button>
-          <button type="button" class="btn btn-secondary" id="mcUniSaveAll" style="padding:3px 9px; font-size:0.72rem;">💾 Save All</button>
-          <button type="button" class="btn btn-secondary" id="mcUniDelAll" style="padding:3px 9px; font-size:0.72rem; border-color:var(--red); color:var(--red);">🗑 Del All</button>
-        </div>
-      </div>
-
-      <div id="indicesChartGrid" style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; padding:12px;"></div>
-    </section>
+    <div id="indicesChartGrid" class="idx-grid"></div>
   </main>
 
   <script src="/static/app.js?v=3"></script>
-  <script src="/static/chart.js?v=17"></script>
-  <script src="/static/multi_chart.js?v=18"></script>
+  <script src="/static/chart.js?v=18"></script>
+  <script src="/static/multi_chart.js?v=19"></script>
   <script>
     const DEFAULT_INDICES = [
       { symbol: "SENSEX", name: "BSE SENSEX", enabled: true, builtin: true },
@@ -438,6 +452,22 @@
       if (window.multiChartUniversal) {
         window.multiChartUniversal.clearTimeHLineAll();
       }
+    });
+
+    // Toggle collapsible top navigation menu (hamburger)
+    document.getElementById("idxMenuToggleBtn").addEventListener("click", () => {
+      const nav = document.querySelector(".navbar");
+      const btn = document.getElementById("idxMenuToggleBtn");
+      const open = nav.classList.toggle("open");
+      btn.className = open ? "btn btn-primary" : "btn btn-secondary";
+    });
+
+    // Toggle collapsible Indices / Watchlist drawer
+    document.getElementById("idxToggleDrawerBtn").addEventListener("click", () => {
+      const dr = document.getElementById("idxSetupDrawer");
+      const btn = document.getElementById("idxToggleDrawerBtn");
+      const open = dr.classList.toggle("open");
+      btn.className = open ? "btn btn-primary" : "btn btn-secondary";
     });
 
     // Hide / Show All Drawings Toggle
